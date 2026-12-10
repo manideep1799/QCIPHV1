@@ -1,7 +1,7 @@
 **Algorithm 2:** Quantum circuit of initialization and key generation phase
 
 ```
-    k_0..k_63 : key      h_0..h_3 : history      y_0..y_31 : keystream
+    k_0..k_63 : key      h_0..h_3 : history      y_0..y_73 : keystream
     fn : frame number (classical)
     π(i) = 8·((i div 8) XOR 1) + (i mod 8)      -- byte-pair swap, no gates
 
@@ -28,7 +28,7 @@
 17  |   Implement f(S_t)
 
     /* KEY GENERATION                                                 */
-18  for i ← {0, 31} do
+18  for i ← {0, 73} do
 19  |   Implement c(S_t)
 20  |   for k ← {0,1,2} do
 21  |   |   Implement cf(R_t, ck_k)
@@ -46,8 +46,12 @@ copies the old value into `h_k`, which is never uncomputed.
 
 Lines 16 and 23 must precede lines 17 and 24: uncomputing the clock control
 reads `s_15, s_6, s_1`, which `f(S_t)` would destroy.
+The keystream length is ρ = k + 10 = 74 bits, the convention of Anand et al.
+(INDOCRYPT 2021, Sect. 2.2) for a key-recovery oracle. Measured on the built
+circuit (key 0123456789ABCDEF, frame 42):
+
 ```
-qubits 189   depth 15498
-cswap 17202   swap 9440   cx 5678   ccx 4806   x 1731
-keystream 00100010101011110010010101001010
+qubits 231   depth 17682
+cswap 19764   swap 10112   cx 6854   ccx 6192   x 1983
+keystream 00100010101011110010010101001010111001001101110000001010010101111001100110
 ```

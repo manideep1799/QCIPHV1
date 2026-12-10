@@ -25,11 +25,16 @@ WHAT THIS RUNS (in order):
     6. Full initialization + keystream          -- reversible_init/full_initialization.py
     7. Full cipher public API (DL/UL)           -- quantum_cipher_pkg/quantum_cipher.py
     8. Encrypt/decrypt demo (ciphertext, not just keystream)
+    9. Algorithms 5 and 6                       -- verification/test_algorithms_5_6.py
+   10. Algorithms 4 and 7                       -- verification/test_algorithms_4_7.py
+
+The process exits with status 1 if any test fails.
 """
 
 import sys
 import os
 import random
+import subprocess
 import time
 
 # ----------------------------------------------------------------------
@@ -559,6 +564,19 @@ def test_encrypt_decrypt():
 
 
 # ========================================================================
+# 9-10. Optimised circuits (Algorithms 4-7) -- separate suites, run as-is
+# ========================================================================
+def run_suite(number, title, script):
+    print("=" * 70)
+    print(f"{number}. {title} -- verification/{script}")
+    print("=" * 70)
+    proc = subprocess.run([sys.executable, os.path.join(THIS_DIR, "verification", script)],
+                          cwd=os.path.join(THIS_DIR, "verification"))
+    record(title, proc.returncode == 0)
+    return proc.returncode == 0
+
+
+# ========================================================================
 # RUN EVERYTHING
 # ========================================================================
 if __name__ == "__main__":
@@ -578,6 +596,8 @@ if __name__ == "__main__":
     test_initialization()
     _, _, _ = test_full_cipher_api()
     test_encrypt_decrypt()
+    run_suite(9, "Algorithms 5 and 6", "test_algorithms_5_6.py")
+    run_suite(10, "Algorithms 4 and 7", "test_algorithms_4_7.py")
 
     t_end = time.time()
 

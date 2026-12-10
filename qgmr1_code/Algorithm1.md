@@ -43,8 +43,10 @@
 26  |   Toffoli (R[j]_{M[j]_0}, R[j]_{M[j]_1}, me_j)
 ```
 
-Lines 1–2 use `L[k]-1 ∈ T[k]`, so the feedback parity accumulates into the
-register's own top bit and needs no ancilla. Lines 3–4 rotate the register
+`T[k]` lists the feedback taps other than the top bit `L[k]-1`. The top bit is
+itself a tap of every register (full tap sets {13,16,17,18}, {12,16,20,21},
+{17,18,21,22}, {8,12,13,16}), so lines 1–2 accumulate the feedback parity into
+the register's own top bit and need no ancilla. Lines 3–4 rotate the register
 cyclically, carrying that bit into position 0.
 
 `c(S_t)^-1` is lines 9–11 in reverse order; it must be applied **before**

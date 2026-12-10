@@ -17,23 +17,35 @@ reference implementation module-for-module.
 
 ## Requirements
 
+```bash
+pip install -r ../requirements.txt
 ```
-pip install qiskit qiskit-aer
 
-```
+Tested with Python 3.13, qiskit 2.6.3 and qiskit-aer 0.18.4.
 
-
-Also requires the classical reference implementation (from `a5_gmr1.zip`,
-already produced by this project) importable on your Python path — the
-quantum code cross-checks against it directly in every test file.
-
-
+The tests also need the classical reference implementation, which is in this
+repository at `../classical_ref/a5_gmr1/`. Every test file adds it to the Python
+path itself and cross-checks the quantum circuits against it directly.
 
 ## Running
 
 ```bash
+python3 run_all.py                # every suite below, exit status 1 on any failure
+```
+
+Or one suite at a time:
+
+```bash
 cd verification
-python3 test_full_cipher_api.py   # the main end-to-end test
+python3 test_full_cipher_api.py   # the main end-to-end test of the cipher API
+python3 test_algorithms_5_6.py    # Algorithms 5 and 6 (12 tests)
+python3 test_algorithms_4_7.py    # Algorithms 4 and 7, every preset (7 tests)
+```
+
+Cost tables (Anand et al. conventions, and the measurement-assisted convention):
+
+```bash
+python3 resources.py
 ```
 
 Or use the module directly:
@@ -63,6 +75,45 @@ with the key in actual superposition (a real Grover attack) is a
 fundamentally different, exponentially expensive problem that this
 project has not attempted.
 
+## Grover-oracle circuits (Algorithms 1–7)
+
+The flat files `algorithm*_a5gmr1*.py` build the cipher as a single circuit
+for resource estimation of a Grover key search (ρ = 74 keystream bits, the
+k + 10 convention of Anand et al.). Each one reproduces the keystream of the
+classical reference exactly.
+
+| File | What it changes | Clean? |
+|---|---|---|
+| `algorithm1_a5gmr1.py` + `algorithm2_a5gmr1.py` ([Algorithm1.md](Algorithm1.md), [Algorithm2.md](Algorithm2.md)) | Baseline: building blocks, initialization and keystream | yes |
+| `algorithm3_a5gmr1_opt.py` ([Algorithm3.md](Algorithm3.md)) | Unconditional shifts by qubit relabelling (no SWAPs) | yes |
+| `algorithm4_a5gmr1_dagger.py` | No internal uncomputation; ENC† clears it | oracle only |
+| `algorithm5_a5gmr1_par.py` | Conditional shift as two reversals (depth 2), one-Toffoli majority | yes |
+| `algorithm6_a5gmr1_batch.py` | 250 mixing rounds batched into M^popcount | oracle only |
+| `algorithm7_a5gmr1_min.py` | Minimum-Toffoli blocks; chunked batched mixing; presets | per preset |
+
+Costs from `python3 resources.py` (1 Toffoli = 7 T, full parallelism;
+DW-cost = full depth × qubits):
+
+| Circuit | T gates | T-depth | Full depth | Qubits | DW-cost | Clean? |
+|---|---|---|---|---|---|---|
+| Alg. 1+2 | 181,692 | 40,176 | 111,306 | 231 | 25.7 M | yes |
+| Alg. 3 | 181,692 | 40,184 | 96,110 | 231 | 22.2 M | yes |
+| Alg. 4 | 170,226 | 31,128 | 76,379 | 1,815 | 138.6 M | oracle only |
+| Alg. 5 | 166,404 | 9,076 | 26,125 | 262 | 6.8 M | yes |
+| Alg. 6 | 71,995 | 9,164 | 23,579 | 1,744 | 41.1 M | oracle only |
+| Alg. 7 `clean_narrow` | 151,242 | 6,480 | 20,123 | 261 | **5.3 M** | yes |
+| Alg. 7 `clean_balanced` | 66,836 | 5,052 | 14,195 | 428 | 6.1 M | yes |
+| Alg. 7 `clean` | 53,074 | 2,240 | 7,484 | 1,739 | 13.0 M | yes |
+| Alg. 7 `oracle` | 46,200 | 2,164 | 6,755 | 1,739 | 11.7 M | oracle only |
+| Alg. 7 `oracle_fresh` | **45,682** | **1,572** | **4,911** | 1,958 | 9.6 M | oracle only |
+
+"Oracle only" circuits leave scratch qubits dirty; they are valid only inside
+a Grover oracle, where ENC† restores them. `A5-GMR-1_optimisation_report.pdf`
+describes Algorithms 5 and 6 and proves the L − 1 lower bound for one
+controlled shift. It predates Algorithm 7 and a later fix (the R1 control fan-out now uses
+9 copies, not 11), so its Algorithm 5 and 6 widths are 2 qubits higher than
+the current code's.
+
 ## Verification summary
 
 | Module | Trials | Result |
@@ -75,6 +126,8 @@ project has not attempted.
 | Full cycle (chained, 2/5/10/20 cycles) | 60 (real scale) | PASS |
 | Full initialization + keystream | 6 keys (real scale, incl. history-qubit edge case) | PASS |
 | Full cipher public API (DL/UL) | reproduces exact known reference vectors | PASS |
+| Algorithms 5 and 6 (`test_algorithms_5_6.py`) | 12 tests, 10 key/frame pairs | PASS |
+| Algorithms 4 and 7, all presets (`test_algorithms_4_7.py`) | 7 tests, 6 key/frame pairs | PASS |
 
 Every test compares directly against the classical reference
 (`registers.py`, `clocking.py`, `output.py`, `initialization.py`,

@@ -370,6 +370,7 @@ if __name__ == "__main__":
     import algorithm4_a5gmr1_dagger as A4
     import algorithm5_a5gmr1_par as A5
     import algorithm6_a5gmr1_batch as A6
+    import algorithm7_a5gmr1_min as A7
 
     qc1, qc3, qc4 = build_baseline(), A3.build(KEY, FN), A4.build(KEY, FN)
     qc5 = A5.build(KEY, FN)
@@ -383,10 +384,20 @@ if __name__ == "__main__":
     par = profile("A5-GMR-1 (Alg. 5)", qc5)
     bat = profile("A5-GMR-1+ (Alg. 6)", qc6)
     rows = [base, opt, dag, par, bat]
+    circuits = [qc1, qc3, qc4, qc5, qc6]
+
+    # Algorithm 7, every preset. "+" marks oracle-only circuits (dirty scratch).
+    a7_tags = {}
+    for pname, cfg in A7.PRESETS.items():
+        qc7 = A7.build_preset(pname, KEY, FN)
+        label = ("A7 " if cfg["clean"] else "A7+ ") + pname
+        a7_tags[label] = (qc7, list(A7.AND_C), list(A7.AND_E), list(A7.AND_OPEN))
+        rows.append(profile(label, qc7))
+        circuits.append(qc7)
 
     print()
     print("  raw gate counts before expansion into NOT/CNOT/Toffoli")
-    for p, qc in ((base, qc1), (opt, qc3), (dag, qc4), (par, qc5), (bat, qc6)):
+    for p, qc in zip(rows, circuits):
         print(f"    {p['name']:<24}{dict(qc.count_ops())}")
     print()
     print("  after expansion")
@@ -416,7 +427,10 @@ if __name__ == "__main__":
     print("  Atom-dagger trick of Anand-Nandi-Isobe, Sect. 4.2. Alg. 6 additionally")
     print("  leaves the 250 clock bits and the carry-save tree dirty, which is what")
     print("  buys the Toffoli reduction; it costs width, and its DW-cost is WORSE than")
-    print("  Alg. 5's. Alg. 5 remains the best NARROW circuit.")
+    print("  Alg. 5's. The A7+ rows (oracle, oracle_fresh) are oracle-only for the same")
+    print("  reason. The A7 clean rows leave every scratch qubit at |0>: clean_narrow")
+    print("  has the lowest DW-cost, clean_balanced the lowest T count of the narrow")
+    print("  (< 500 qubit) circuits.")
 
     m5 = profile_measured("A5-GMR-1 (Alg. 5)", qc5, and_c5, and_e5)
     m6 = profile_measured("A5-GMR-1+ (Alg. 6)", qc6, and_c6, and_e6, and_o6)
@@ -432,7 +446,9 @@ if __name__ == "__main__":
     print("=" * len(h))
     print(h)
     print("  " + "-" * (len(h) - 2))
-    for p in (m5, m6):
+    m7 = [profile_measured(label, qc7, c7, e7, o7)
+          for label, (qc7, c7, e7, o7) in a7_tags.items()]
+    for p in [m5, m6] + m7:
         print(f"  {p['name']:<22}{p['and_pairs']:>11,}{p['and_open']:>10,}"
               f"{p['plain_tof']:>11,}{p['t']:>11,}{p['t_depth']:>10,}"
               f"{p['measurements']:>10,}{p['qubits']:>9,}")
@@ -440,3 +456,5 @@ if __name__ == "__main__":
     print(f"  Alg. 3 baseline {opt['t']:,} T  ->  Alg. 5 measured {m5['t']:,} T "
           f"(x{opt['t']/m5['t']:.2f})  ->  Alg. 6 measured {m6['t']:,} T "
           f"(x{opt['t']/m6['t']:.2f})")
+    for p in m7:
+        print(f"  {'':16}->  {p['name']} measured {p['t']:,} T (x{opt['t']/p['t']:.2f})")

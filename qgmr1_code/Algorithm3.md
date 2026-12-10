@@ -33,28 +33,33 @@ classical `off`. The chain realises the fixed physical permutation
 `p -> p+1 (mod L)`, which is independent of `off`, so R1/R2/R3 correctly
 carry the constant offset they acquired during key loading.
 
-| | Algorithm 1+2 | Algorithm 3 | |
-|---|---|---|---|
-| qubits | 189 | 189 | — |
-| SWAP | 9,440 | **0** | −100% |
-| Fredkin | 17,202 | 17,202 | — |
-| CNOT | 5,678 | 5,678 | — |
-| Toffoli | 4,806 | 4,806 | — |
-| NOT | 1,731 | 1,731 | — |
-| total gates | 38,857 | **29,417** | −24.3% |
-| circuit depth | 15,498 | **10,632** | −31.4% |
-
-Lowered to Clifford+T:
+Measured on the built circuits, ρ = 74 keystream bits (key 0123456789ABCDEF,
+frame 42; `qc.count_ops()` and `qc.depth()`):
 
 | | Algorithm 1+2 | Algorithm 3 | |
 |---|---|---|---|
-| Clifford | 246,197 | 217,877 | −11.5% |
-| T count | 154,056 | 154,056 | **0%** |
-| T depth | 34,968 | 34,694 | −0.8% |
-| full depth | 120,558 | 106,803 | −11.4% |
+| qubits | 231 | 231 | — |
+| SWAP | 10,112 | **0** | −100% |
+| Fredkin | 19,764 | 19,764 | — |
+| CNOT | 6,854 | 6,854 | — |
+| Toffoli | 6,192 | 6,192 | — |
+| NOT | 1,983 | 1,983 | — |
+| total gates | 44,905 | **34,793** | −22.5% |
+| circuit depth | 17,682 | **12,186** | −31.1% |
+
+Lowered to Clifford+T by `resources.py` (SWAP = 3 CNOT, Fredkin = CNOT +
+Toffoli + CNOT, Toffoli = 7 T + 8 Clifford, T-depth 4, depth 8, full
+parallelism):
+
+| | Algorithm 1+2 | Algorithm 3 | |
+|---|---|---|---|
+| Clifford | 286,349 | 256,013 | −10.6% |
+| T count | 181,692 | 181,692 | **0%** |
+| T depth | 40,176 | 40,184 | +0.02% |
+| full depth | 111,306 | 96,110 | −13.7% |
 
 The T metrics are unchanged, and necessarily so: SWAP is a Clifford gate, so
-removing 9,440 of them cannot remove a single T gate. T count is fixed by the
-22,008 Toffoli-class gates, which Algorithm 3 does not touch. The saving is
+removing 10,112 of them cannot remove a single T gate. T count is fixed by the
+25,956 Toffoli-class gates, which Algorithm 3 does not touch. The saving is
 real for gate count and depth, and null for the metric that determines
 magic-state cost.
