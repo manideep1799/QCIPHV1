@@ -99,20 +99,44 @@ DW-cost = full depth × qubits):
 | Alg. 1+2 | 181,692 | 40,176 | 111,306 | 231 | 25.7 M | yes |
 | Alg. 3 | 181,692 | 40,184 | 96,110 | 231 | 22.2 M | yes |
 | Alg. 4 | 170,226 | 31,128 | 76,379 | 1,815 | 138.6 M | oracle only |
-| Alg. 5 | 166,404 | 9,076 | 26,125 | 262 | 6.8 M | yes |
-| Alg. 6 | 71,995 | 9,164 | 23,579 | 1,744 | 41.1 M | oracle only |
-| Alg. 7 `clean_narrow` | 151,242 | 6,480 | 20,123 | 261 | **5.3 M** | yes |
-| Alg. 7 `clean_balanced` | 66,836 | 5,052 | 14,195 | 428 | 6.1 M | yes |
-| Alg. 7 `clean` | 53,074 | 2,240 | 7,484 | 1,739 | 13.0 M | yes |
-| Alg. 7 `oracle` | 46,200 | 2,164 | 6,755 | 1,739 | 11.7 M | oracle only |
-| Alg. 7 `oracle_fresh` | **45,682** | **1,572** | **4,911** | 1,958 | 9.6 M | oracle only |
+| Alg. 5 | 166,404 | 9,076 | 26,125 | 259 | 6.8 M | yes |
+| Alg. 6 | 71,995 | 9,164 | 23,579 | 1,741 | 41.1 M | oracle only |
+| Alg. 7 `clean_narrow` | 151,242 | 6,480 | 20,123 | 258 | **5.2 M** | yes |
+| Alg. 7 `clean_balanced` | 66,836 | 5,052 | 14,195 | 425 | 6.0 M | yes |
+| Alg. 7 `clean` | 53,074 | 2,240 | 7,484 | 1,736 | 13.0 M | yes |
+| Alg. 7 `oracle` | 46,200 | 2,164 | 6,755 | 1,736 | 11.7 M | oracle only |
+| Alg. 7 `oracle_fresh` | **45,682** | **1,572** | **4,911** | 1,955 | 9.6 M | oracle only |
 
 "Oracle only" circuits leave scratch qubits dirty; they are valid only inside
 a Grover oracle, where ENC† restores them. `A5-GMR-1_optimisation_report.pdf`
 describes Algorithms 5 and 6 and proves the L − 1 lower bound for one
-controlled shift. It predates Algorithm 7 and a later fix (the R1 control fan-out now uses
-9 copies, not 11), so its Algorithm 5 and 6 widths are 2 qubits higher than
-the current code's.
+controlled shift. It predates Algorithm 7 and two later fixes to the control
+fan-out (the control qubit itself now drives one Fredkin of each reversal
+layer, so the copies are 8 + 10 + 10 = 28 rather than the report's 33), so its
+Algorithm 5 and 6 widths are 5 qubits higher than the current code's.
+
+`resources.py` also prints the cost of the Grover search under a NIST
+MAXDEPTH limit (Table 4) for every circuit.
+
+## Experiments (preliminary)
+
+`experiments/` holds an experimental builder on top of Algorithm 7 with
+switchable options (in-place key loading, scratch reuse, pipelined clock bits,
+rotation-decomposed barrel powers, a counter variant), and the scripts behind
+the "Further improvements" section of the paper in `../paper/`:
+
+```bash
+cd experiments
+python3 verify_experiments.py   # E1-E4 and other variants vs the classical reference (sampled)
+python3 run_experiments.py      # costs of E1-E4 and their Grover cost
+python3 dead_key_bit.py         # key bit 55 never reaches the keystream (200 key pairs)
+python3 sweeps.py all           # option sweeps, including the ideas that did not help
+python3 comparator.py           # AND-tree comparator against the formula of Anand et al.
+```
+
+These circuits are checked on a sample of key/frame pairs only, not by the
+exhaustive block-level tests of Algorithms 1-7, and are not part of
+`run_all.py`. Treat their numbers as preliminary.
 
 ## Verification summary
 
