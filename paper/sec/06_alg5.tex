@@ -72,10 +72,11 @@ and a qubit can take part in only one gate at a time. The remedy is to make
 $\mathit{cp}$ holding 0 gives $\mathit{cp}=\mathit{ctl}$. A doubling tree
 (every qubit that already holds the value copies it into a new one in the
 next step) makes $m$ copies in $\lceil\log_2(m+1)\rceil$ steps
-(Figure~\ref{fig:fanout}). Each Fredkin of a layer uses its own copy. After
-the shift the tree is run backwards (``un-fan-out''), so the copies return to
-0. Algorithm~5 uses $\lfloor L/2\rfloor$ copies per register: $9+11+11=31$
-extra qubits.
+(Figure~\ref{fig:fanout}). Each Fredkin of a layer needs its own qubit holding the control value. A
+layer has $\lfloor L/2\rfloor$ Fredkins, and the control qubit itself can drive
+one of them, so Algorithm~5 makes $\lfloor L/2\rfloor-1$ copies per register:
+$8+10+10=28$ extra qubits. After the shift the tree is run backwards
+(``un-fan-out''), so the copies return to 0.
 
 \begin{plain}
 \emph{Is copying a qubit allowed?} Quantum states cannot be cloned in
@@ -164,11 +165,12 @@ automatically.
 
 \begin{algorithm}[t]
 \caption{Shallow controlled clock and one-Toffoli majority}\label{alg:5}
-\Fn{\CF{$R,\mathit{ctl},\mathit{cp}_{1..\lfloor L/2\rfloor}$}}{
+\Fn{\CF{$R,\mathit{ctl},\mathit{cp}_{1..\lfloor L/2\rfloor-1}$}}{
   \lFor{$i\in T$}{Toffoli$(q(i),\mathit{ctl}\to q(L-1))$}
   fan-out $\mathit{ctl}$ into $\mathit{cp}$ (CNOT doubling tree)\;
-  \lFor(\tcp*[f]{layer 1, parallel}){$i<\lfloor L/2\rfloor$}{Fredkin$(\mathit{cp}_i;R[i],R[L-1-i])$}
-  \lFor(\tcp*[f]{layer 2, parallel}){$i<\lfloor (L-1)/2\rfloor$}{Fredkin$(\mathit{cp}_i;R[1+i],R[L-1-i])$}
+  $h_0\gets\mathit{ctl}$, $h_i\gets\mathit{cp}_i$\tcp*{the $\lfloor L/2\rfloor$ holders of $\mathit{ctl}$}
+  \lFor(\tcp*[f]{layer 1, parallel}){$i<\lfloor L/2\rfloor$}{Fredkin$(h_i;R[i],R[L-1-i])$}
+  \lFor(\tcp*[f]{layer 2, parallel}){$i<\lfloor (L-1)/2\rfloor$}{Fredkin$(h_i;R[1+i],R[L-1-i])$}
   un-fan-out (the tree in reverse)\;
 }
 \Fn{$\mathrm{maj}(a,b,c\to t)$}{CNOT$(a\to b)$; CNOT$(a\to c)$; Toffoli$(b,c\to t)$;
@@ -181,8 +183,8 @@ Assembly as in Algorithm~\ref{alg:3}, using these \CF{} and maj/unmaj.
 \subsection{Cost}
 
 The Toffoli count falls by the 2{,}184 of the majority trick, to 23{,}772.
-CNOTs rise: before expansion, from 6{,}854 to 32{,}402. Of the $+25{,}548$,
-20{,}088 are for fan-out ($2\times31$ per round) and 5{,}460 for the extra
+CNOTs rise: before expansion, from 6{,}854 to 30{,}458. Of the $+23{,}604$,
+18{,}144 are for fan-out ($2\times28$ in each of the 324 rounds) and 5{,}460 for the extra
 CNOTs of the one-Toffoli majorities. But the circuit is much shallower:
 
 \begin{center}
@@ -191,9 +193,9 @@ CNOTs of the one-Toffoli majorities. But the circuit is much shallower:
  & Toffoli & T-depth & depth & qubits & $DW$\\
 \midrule
 Alg.~3 & 25{,}956 & 40{,}184 & 96{,}110 & 231 & 22.2\,M\\
-Alg.~5 & 23{,}772 & 9{,}076 & 26{,}125 & 262 & 6.84\,M\\
+Alg.~5 & 23{,}772 & 9{,}076 & 26{,}125 & 259 & 6.77\,M\\
 \midrule
-change & $-8\%$ & $\div4.4$ & $\div3.7$ & $+31$ & $\div3.2$\\
+change & $-8\%$ & $\div4.4$ & $\div3.7$ & $+28$ & $\div3.3$\\
 \bottomrule
 \end{tabular}
 \end{center}

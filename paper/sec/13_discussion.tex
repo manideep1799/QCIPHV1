@@ -14,9 +14,9 @@ total gates or T gates & \code{oracle\_fresh} (6{,}526 Toffolis); clean:
 \code{clean} (7{,}582)\\
 depth / a \textsc{maxdepth} limit & \code{oracle\_fresh} (depth 4{,}911);
 clean: \code{clean} (7{,}484)\\
-qubits & \code{clean\_narrow} (261 qubits, depth $\div5.5$)\\
-depth$\times$width & \code{clean\_narrow} (5.25\,M); preliminary E1
-(1.94\,M)\\
+qubits & \code{clean\_narrow} (258 qubits, depth $\div5.5$)\\
+depth$\times$width & \code{clean\_narrow} (5.19\,M); preliminary E1
+(1.90\,M)\\
 a clean stand-alone keystream generator & any of Algorithms~1--3, 5 or the
 clean presets of Algorithm~7\\
 \bottomrule
@@ -62,10 +62,6 @@ into a checklist.
 \item \textbf{Measured-T convention.} The T-depth figures of
   Table~\ref{tab:measured} rest on assumptions (T-depth 1 per Gidney AND and
   per Jones Toffoli) that we have not confirmed from the original papers.
-\item \textbf{A small known inefficiency.} The fan-out of Algorithm~5 makes
-  $\lfloor L/2\rfloor$ copies, while the original control qubit sits idle
-  during the reversal layers. Using the control itself plus
-  $\lfloor L/2\rfloor-1$ copies would save 3 qubits overall.
 \item \textbf{Scope of the lower bound.} Theorem~\ref{thm:lb} is about
   individual controlled linear maps in the NOT/CNOT/Toffoli model. It does not
   bound the cost of the whole cipher.
@@ -77,8 +73,9 @@ Natural next steps are:
 \begin{itemize}
 \item validate the reference against \code{osmo-gmr} test data;
 \item build the complete oracle and the Grover iteration in the code base;
-\item move the preliminary improvements of Section~\ref{sec:further} into the
-  repository with full tests;
+\item give the experimental circuits of Section~\ref{sec:further} the same
+  exhaustive block-level tests as Algorithms~1--7, and fold the useful options
+  into Algorithm~7;
 \item study whether the count-then-jump idea extends to other irregularly
   clocked designs, such as the A5/2 family. There the mixing phase has the
   same ``nobody reads the registers'' property.

@@ -11,7 +11,11 @@ Build (needs a TeX Live with llncs, quantikz, pgfplots, algorithm2e, tcolorbox):
 
 Layout: `main.tex` (preamble, abstract), `sec/*.tex` (one file per section,
 `sec/refs.tex` bibliography, `sec/14_appendix.tex` appendices), `gen/*.tex`
-(table rows generated from the measured circuit costs).
+(table rows). The table rows are generated from the circuits themselves;
+regenerate them, and print the numbers quoted in the text, with
 
-Section 13 ("Further improvements") reports preliminary results from code that
-is not yet in the repository. Appendix D lists the items a reviewer should verify.
+    python3 make_tables.py
+
+Section 12 ("Further improvements") reports preliminary results from
+`../qgmr1_code/experiments/`, verified by sampling only. Appendix D lists the
+items a reviewer should verify.

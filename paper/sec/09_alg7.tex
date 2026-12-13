@@ -193,11 +193,11 @@ with \code{fresh\_clock}.}
 \toprule
 Preset & $B$ & clean & fresh & clock & tree & barrel & keystr. & Toffoli & qubits\\
 \midrule
-\code{clean\_narrow}   & 1   & yes & no  & 500 & 0     & 16{,}000 & 5{,}106 & 21{,}606 & 261\\
-\code{clean\_balanced} & 31  & yes & no  & 500 & 1{,}254 & 2{,}688 & 5{,}106 & 9{,}548 & 428\\
-\code{clean}           & 250 & yes & no  & 500 & 1{,}464 & 512 & 5{,}106 & 7{,}582 & 1{,}739\\
-\code{oracle}          & 250 & no  & no  & 250 & 732 & 512 & 5{,}106 & 6{,}600 & 1{,}739\\
-\code{oracle\_fresh}   & 250 & no  & yes & 250 & 732 & 512 & 5{,}032 & 6{,}526 & 1{,}958\\
+\code{clean\_narrow}   & 1   & yes & no  & 500 & 0     & 16{,}000 & 5{,}106 & 21{,}606 & 258\\
+\code{clean\_balanced} & 31  & yes & no  & 500 & 1{,}254 & 2{,}688 & 5{,}106 & 9{,}548 & 425\\
+\code{clean}           & 250 & yes & no  & 500 & 1{,}464 & 512 & 5{,}106 & 7{,}582 & 1{,}736\\
+\code{oracle}          & 250 & no  & no  & 250 & 732 & 512 & 5{,}106 & 6{,}600 & 1{,}736\\
+\code{oracle\_fresh}   & 250 & no  & yes & 250 & 732 & 512 & 5{,}032 & 6{,}526 & 1{,}955\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -206,7 +206,7 @@ Preset & $B$ & clean & fresh & clock & tree & barrel & keystr. & Toffoli & qubit
 \begin{itemize}
 \item With $B=1$ the barrel is just 250 folded controlled clocks per register,
   $250\times64=16{,}000$ Toffolis: exactly the per-clock bound. This preset
-  has the smallest width of all clean circuits (261 qubits) and the smallest
+  has the smallest width of all clean circuits (258 qubits) and the smallest
   depth$\times$width among the repository's circuits.
 \item With $B=31$ the 250 rounds form eight blocks of 31 and one of 2. Each
   block of 31 needs a 5-bit count (26 carries per register) and five
@@ -214,7 +214,7 @@ Preset & $B$ & clean & fresh & clock & tree & barrel & keystr. & Toffoli & qubit
   qubits.
 \item With $B=250$ there is a single 8-bit count. The barrel needs only
   $8\times64=512$ Toffolis, and the clean version has the lowest Toffoli count
-  and depth of all clean circuits (7{,}582 and 7{,}484), at 1{,}739 qubits.
+  and depth of all clean circuits (7{,}582 and 7{,}484), at 1{,}736 qubits.
 \item The oracle-only presets halve the clock and tree Toffolis.
   \code{oracle\_fresh} also removes the erasure from the keystream rounds and
   has the lowest T-depth (1{,}572) and depth (4{,}911) of the repository's
@@ -222,7 +222,7 @@ Preset & $B$ & clean & fresh & clock & tree & barrel & keystr. & Toffoli & qubit
 \end{itemize}
 
 \noindent Widths follow from the qubit list: $81+64+4+74$ (registers, key,
-history, output) $+\,31$ (fan-out) $+\,3$ (keystream clock bits) $=257$,
+history, output) $+\,28$ (fan-out) $+\,3$ (keystream clock bits) $=254$,
 plus $3B$ recorded clock bits and the carries of one block. For example
-$257+3+1=261$ when $B=1$, where a placeholder carry register of one qubit is
+$254+3+1=258$ when $B=1$, where a placeholder carry register of one qubit is
 allocated.

@@ -111,6 +111,14 @@ Command & Purpose\\
 \multicolumn{2}{@{}l}{\emph{from} \code{qgmr1\_code/verification/}}\\
 \code{python3 test\_algorithms\_5\_6.py} & Algorithms~5 and~6\\
 \code{python3 test\_algorithms\_4\_7.py} & Algorithms~4 and~7\\
+\multicolumn{2}{@{}l}{\emph{from} \code{qgmr1\_code/experiments/}}\\
+\code{python3 verify\_experiments.py} & check E1--E4 (sampled)\\
+\code{python3 run\_experiments.py} & costs of E1--E4 (Table~\ref{tab:exp})\\
+\code{python3 dead\_key\_bit.py} & Proposition~\ref{prop:dead}\\
+\code{python3 sweeps.py all} & option sweeps\\
+\code{python3 comparator.py} & AND-tree comparator\\
+\multicolumn{2}{@{}l}{\emph{from the repository root}}\\
+\code{python3 paper/make\_tables.py} & regenerate \code{paper/gen/}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -132,15 +140,17 @@ File (in \code{qgmr1\_code/}) & Content\\
 \code{gf2\_transvect.py} & transvection decomposition, controlled linear maps\\
 \code{resources.py} & cost model and all tables\\
 \code{run\_all.py}, \code{verification/} & tests\\
+\code{experiments/} & builder and scripts of Section~\ref{sec:further}\\
 \code{../classical\_ref/a5\_gmr1/} & classical reference implementation\\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{Note on \code{resources.py}.} Its \textsc{maxdepth} table is
-printed from Algorithm~4's oracle row (it calls \code{table4(orc[2])}).
-Table~\ref{tab:maxdepth} in this paper was computed separately for every
-circuit with the same formula.
+\paragraph{Where the tables come from.} \code{resources.py} prints every
+cost table of Section~\ref{sec:results}, including the \textsc{maxdepth}
+table for every circuit. \code{paper/make\_tables.py} builds the same circuits
+and the experiments E1--E4 and writes the table rows that this paper includes
+from \code{paper/gen/}, so the tables cannot drift from the code.
 
 \section{Items for the Reviewer to Verify}\label{app:verify}
 
@@ -173,10 +183,10 @@ unchecked source, or a sample rather than a proof.
   venue name of~\cite{bhartia16} (ACSW/AISC 2016). The repository's README
   attributes the ``Initialisation flaws'' paper to Driessen, but its authors
   are Bhartia and Simpson.
-\item \textbf{Preliminary results.} Section~\ref{sec:further} comes from code
-  outside the repository, tested on 10 key/frame pairs per circuit.
-\item \textbf{Small inefficiency.} Fan-out could use the control plus
-  $\lfloor L/2\rfloor-1$ copies (3 qubits fewer); not applied.
+\item \textbf{Preliminary results.} Section~\ref{sec:further} comes from
+  \code{qgmr1\_code/experiments}, tested on 10 key/frame pairs per circuit
+  (E1--E4) and 6 or 2 pairs per sweep variant, without the exhaustive
+  block-level tests of Algorithms~1--7.
 \item \textbf{Independent review.} The implementation and the analysis have
   not yet been reviewed by a second person.
 \end{enumerate}
