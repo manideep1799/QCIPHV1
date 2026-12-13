@@ -1,0 +1,274 @@
+\section{Background: a Primer for First-Time Readers}\label{sec:background}
+
+This section explains everything the rest of the paper uses. A reader who
+already knows reversible circuits and Grover's algorithm can skip to
+Section~\ref{sec:cost}, which fixes the cost model.
+
+\subsection{Bits, qubits and why our circuits are ``classical''}
+
+A classical bit is $0$ or $1$. A qubit can also be in a \emph{superposition}
+of $|0\rangle$ and $|1\rangle$, and $n$ qubits can be in a superposition of
+all $2^{n}$ bit strings at once. Every gate in our cipher circuits
+\emph{permutes bit strings}: it maps each input string to exactly one output
+string, and different inputs give different outputs. Such a circuit can be
+understood completely by following ordinary bit strings through it, exactly as
+one would trace a classical program. The quantum part enters only in
+Grover's algorithm (Section~\ref{sec:grover}), which runs the same circuit on a
+superposition of all keys at the same time. Because the circuit is a
+permutation, it acts on each key in the superposition just as it would on that
+key alone. \emph{All correctness arguments in this paper are therefore
+arguments about bits.} A textbook introduction to qubits and quantum gates
+is~\cite{nielsen10}.
+
+\subsection{Reversible gates}\label{sec:gates}
+
+A quantum circuit may only use operations that can be undone, so it cannot
+simply overwrite or erase a bit. Our circuits use five gates, all of which are
+their own inverse (applying a gate twice does nothing).
+
+\begin{figure}[t]
+\centering
+\begin{tabular}{ccccc}
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm]
+\lstick{$a$} & \targ{} & \rstick{$1\xor a$}
+\end{quantikz}
+&
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm]
+\lstick{$a$} & \ctrl{1} & \rstick{$a$}\\
+\lstick{$b$} & \targ{}  & \rstick{$b\xor a$}
+\end{quantikz}
+&
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm]
+\lstick{$a$} & \ctrl{1} & \rstick{$a$}\\
+\lstick{$b$} & \ctrl{1} & \rstick{$b$}\\
+\lstick{$t$} & \targ{}  & \rstick{$t\xor ab$}
+\end{quantikz}
+&
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm]
+\lstick{$a$} & \swap{1} & \rstick{$b$}\\
+\lstick{$b$} & \targX{} & \rstick{$a$}
+\end{quantikz}
+&
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm]
+\lstick{$c$} & \ctrl{1} & \rstick{$c$}\\
+\lstick{$a$} & \swap{1} & \rstick{$c\,?\,b:a$}\\
+\lstick{$b$} & \targX{} & \rstick{$c\,?\,a:b$}
+\end{quantikz}\\[2pt]
+NOT & CNOT & Toffoli & SWAP & Fredkin (CSWAP)
+\end{tabular}
+\caption{The five reversible gates used in this paper. Wires are qubits and
+time runs from left to right. A dot marks a \emph{control}, $\oplus$ the
+\emph{target} that is flipped, $\times$ the two qubits that are exchanged.
+``$c\,?\,b:a$'' means ``$b$ if $c=1$, otherwise $a$''.}
+\label{fig:gates}
+\end{figure}
+
+\begin{description}
+\item[NOT ($X$)] flips a bit: $a\mapsto 1\xor a$. ($\xor$ is XOR, addition
+  modulo 2.)
+\item[CNOT] (controlled NOT) flips the target if the control is 1:
+  $(a,b)\mapsto(a,\,b\xor a)$. CNOT is how we copy a bit into a qubit that
+  holds 0, and how we XOR bits together.
+\item[Toffoli] (CCNOT) flips the target if \emph{both} controls are 1:
+  $(a,b,t)\mapsto(a,b,\,t\xor ab)$. Toffoli is the only gate here that
+  computes a non-linear function (an AND). As we explain in
+  Section~\ref{sec:cost}, it is by far the most expensive gate.
+\item[SWAP] exchanges two qubits. It equals three CNOTs.
+\item[Fredkin] (controlled SWAP, CSWAP) exchanges $a$ and $b$ only if the
+  control $c$ is 1. It equals CNOT$(b{\to}a)$, Toffoli$(c,a{\to}b)$,
+  CNOT$(b{\to}a)$, i.e.\ \emph{one Toffoli and two CNOTs}.
+\end{description}
+
+\subsection{Ancilla qubits, garbage and uncomputation}\label{sec:ancilla}
+
+Suppose we need $a\wedge b$ (AND) of two bits. The irreversible instruction
+``$a \leftarrow a\wedge b$'' is not allowed: from the result $0$ we could not
+tell whether $(a,b)$ was $(0,0)$, $(0,1)$ or $(1,0)$. The reversible way is
+to take a fresh qubit $t$ that holds 0 and apply a Toffoli, giving
+$t = 0\xor ab = ab$, while $a$ and $b$ are kept. Such helper qubits are called
+\emph{ancillas} (or scratch qubits). After use, an ancilla holds some leftover
+value, called \emph{garbage}.
+
+Garbage can be removed by \emph{uncomputation}: since every gate is its own
+inverse, running the gates that produced a value again in reverse order
+returns the ancilla to 0. The standard pattern, due to
+Bennett~\cite{bennett73}, is
+
+\begin{center}
+\textbf{compute} (into ancillas) $\;\to\;$ \textbf{use / copy} the result
+$\;\to\;$ \textbf{uncompute} (run the compute part backwards).
+\end{center}
+
+\noindent Uncomputation doubles the gates of the compute part but frees the
+ancillas for reuse. A circuit that returns every scratch qubit to 0 is called
+\emph{clean} in this paper.
+
+\begin{plain}
+Think of ancillas as scrap paper. You may write on fresh paper, but you may
+never erase by rubbing out; you can only ``un-write'' by doing the same
+calculation again backwards. Uncomputing costs gates; leaving the scrap paper
+dirty costs qubits. Much of this paper is about choosing between the two.
+\end{plain}
+
+\subsection{Grover's algorithm and the oracle}\label{sec:grover}
+
+\paragraph{The search problem.} We know a short piece of keystream
+$z = (z_0,\dots,z_{\rho-1})$ produced by an unknown key $K^{*}$ (and a known
+frame number). We want $K^{*}$. Let $\ENC$ be the map that takes a key and
+returns the first $\rho$ keystream bits. A key $K$ is \emph{marked} if
+$\ENC(K)=z$. With $\rho=k+10$ keystream bits (here $\rho=74$), a wrong key
+matches by chance with probability $2^{-\rho}$. The expected number of
+wrong keys that match is therefore $2^{k-\rho}=2^{-10}$, so with high
+probability only the right key is marked~\cite{anand21}.
+
+\paragraph{The algorithm.} Grover's algorithm~\cite{grover96,bbht98} starts
+with all $2^{k}$ keys in equal superposition and repeats two steps:
+\begin{enumerate}
+\item the \emph{oracle} multiplies the amplitude of every marked key by $-1$
+  (it flips its sign);
+\item the \emph{diffusion} operator reflects all amplitudes about their mean.
+\end{enumerate}
+Each repetition moves a little amplitude onto the marked key. After about
+$\frac{\pi}{4}\sqrt{2^{k}/s}$ repetitions, where $s$ is the number of marked
+keys, measuring gives a marked key with high probability. For $k=64$ and
+$s=1$ that is $\frac{\pi}{4}\,2^{32}\approx 1.571\cdot 2^{31}$ oracle calls.
+This square-root speed-up is optimal for unstructured
+search~\cite{zalka99}, and the calls must be made one after another.
+
+\paragraph{Building the oracle.} The oracle is built from the cipher circuit
+(Figure~\ref{fig:oracle}):
+\begin{enumerate}
+\item $\ENC$ computes the $\rho$ keystream bits of $K$ into $\rho$ fresh
+  qubits $y$, using some ancillas;
+\item a \emph{comparator} checks $y=z$ and, if so, flips the sign. (Apply
+  NOT to every $y_i$ with $z_i=0$, then a $\rho$-controlled NOT onto a qubit
+  prepared in the state $(|0\rangle-|1\rangle)/\sqrt2$. Flipping that qubit
+  multiplies the whole state by $-1$. Then undo the NOTs.)
+\item $\ENCd$ runs $\ENC$ backwards, which restores $y$ and every ancilla to
+  0.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\begin{quantikz}[row sep=0.3cm, column sep=0.45cm]
+\lstick{key $K$ (64)} & \gate[3]{\ENC} & & \gate[3]{\ENCd} & \rstick{$K$}\\
+\lstick{ancillas $|0\rangle$} & & & & \rstick{$|0\rangle$}\\
+\lstick{$y$: $|0\rangle^{\otimes 74}$} & & \gate[2]{\text{compare } y=z} & & \rstick{$|0\rangle^{\otimes 74}$}\\
+\lstick{$|-\rangle$} & & & & \rstick{$|-\rangle$}
+\end{quantikz}
+\caption{The Grover oracle. $\ENC$ computes the keystream of $K$ into $y$;
+the comparator flips the sign of the whole state if $y$ equals the known
+keystream $z$; $\ENCd$ undoes $\ENC$. The net effect is $|K\rangle \mapsto
+-|K\rangle$ for the right key and $|K\rangle\mapsto|K\rangle$ for every
+other key.}
+\label{fig:oracle}
+\end{figure}
+
+\paragraph{Why garbage matters, and why the oracle forgives it.} If $\ENC$
+left garbage $g(K)$ in some ancillas and we did not remove it, the state would
+be $\sum_K \pm |K\rangle|g(K)\rangle$. The garbage is \emph{entangled} with
+the key: it acts like a partial record of which key is present, and that
+destroys the interference that the diffusion step relies on. Garbage must
+therefore be gone before the diffusion. The structure of the oracle gives a
+convenient way out: $\ENCd$ runs \emph{all} of $\ENC$ backwards, so it clears
+any garbage $\ENC$ produced, whatever it is. This means:
+
+\begin{itemize}
+\item a \textbf{clean} circuit clears its own scratch qubits. It is a correct
+  stand-alone keystream generator, and inside the oracle it is used as $\ENC$
+  and $\ENCd$;
+\item an \textbf{oracle-only} circuit leaves scratch qubits dirty on purpose.
+  It still computes the right keystream bits $y$, but it is only valid inside
+  the sandwich $\ENC$--compare--$\ENCd$, where $\ENCd$ does the cleaning.
+  Algorithms~4 and~6 and two presets of Algorithm~7 are of this kind.
+\end{itemize}
+
+\begin{plain}
+\emph{All seven algorithms generate the same keystream.} The ``oracle-only''
+ones are not different ciphers. They are keystream generators that leave their
+scrap paper messy, which is allowed only when the very next thing that will
+happen is the whole computation being run backwards.
+\end{plain}
+
+\subsection{The cost model}\label{sec:cost}
+
+We use the cost model of Anand et~al.~\cite{anand21} without change, so that
+our numbers can be compared with theirs. The code that applies it is
+\code{qgmr1\_code/resources.py}.
+
+\paragraph{Gate set and Clifford+T.} Circuits are written with NOT, CNOT and
+Toffoli. SWAP is counted as three CNOTs and Fredkin as CNOT--Toffoli--CNOT.
+A fault-tolerant quantum computer runs the \emph{Clifford+T} gate set. In it,
+Clifford gates (H, S, CNOT, \dots) are comparatively cheap, while each T gate
+needs an expensive ``magic state''. The T-count and T-depth are therefore the
+headline costs. Following~\cite{anand21,amy13}, each Toffoli is replaced by
+\textbf{7 T gates and 8 Clifford gates} (6 CNOT and 2 single-qubit gates),
+with \textbf{T-depth 4} and \textbf{depth 8}.
+
+\paragraph{Depth with full parallelism.} Gates on disjoint qubits may run at
+the same time. Depth is computed by \emph{as-soon-as-possible} scheduling:
+every qubit keeps a ``ready time''. A gate starts when all its qubits are
+ready, and it moves them to its start time plus its duration. For full depth a
+Toffoli lasts 8 and a CNOT or NOT lasts 1. For T-depth a Toffoli lasts 4 and
+CNOT and NOT last 0. The depth is the largest ready time at the end. So a
+Fredkin has depth 10 and T-depth 4.
+
+\paragraph{Metrics for one circuit.} For the cipher circuit $\ENC$ we report
+the Toffoli count, the Clifford count, the T-count ($=7\times$Toffoli),
+T-depth, full depth $D$ and width $W$ (number of qubits). Two combined
+measures are $G=\text{Clifford}+\text{T}$ (total gate count) and
+$DW=D\times W$ (depth times width, a proxy for the total ``space-time
+volume'' of the computation~\cite{jaques19}).
+
+\paragraph{Oracle.} The oracle is $\ENC$, then the comparator, then $\ENCd$
+(Figure~\ref{fig:oracle}). Following~\cite[Eqs.~1, 3, 5]{anand21}:
+\begin{align*}
+\text{Clifford}_{O} &= 2\cdot\text{Clifford}(\ENC), &
+\text{T}_{O} &= \bigl(32(k+10)-84\bigr) + 2\cdot\text{T}(\ENC),\\
+D_{O} &= 2\cdot D(\ENC), &
+W_{O} &= W(\ENC)+1 .
+\end{align*}
+Here $32(k+10)-84 = 2{,}284$ is the T-count that~\cite{anand21} use for the
+74-controlled NOT of the comparator, and the extra qubit is the
+$(|0\rangle-|1\rangle)/\sqrt2$ qubit. We write $O_g=\text{Clifford}_O+\text{T}_O$
+and $O_d=D_O$.
+
+\paragraph{Grover search.} With $\frac{\pi}{4}2^{k/2}$ iterations, the total
+T-count, gate count and depth are $\frac{\pi}{4}2^{k/2}$ times those of the
+oracle. As in~\cite{anand21}, only the oracle is counted; the diffusion
+operator acts on just the 64 key qubits and is cheap in comparison.
+
+\paragraph{Grover under a depth limit (\textsc{maxdepth}).} NIST bounds the
+depth a quantum computation can run, with suggested values $2^{40}$, $2^{64}$
+and $2^{96}$~\cite{nist16}. If a single Grover search would be deeper than
+\textsc{maxdepth}, the key space is split among parallel machines. Each
+machine then searches a smaller space in fewer iterations. Following Jaques
+et~al.~\cite{jaques20} and~\cite[Eq.~9]{anand21}, the total gate cost becomes
+\[
+G_{\mathrm{MD}} \;=\; \Bigl(\frac{\pi}{4}\Bigr)^{2}\,
+\frac{2^{k}\,O_g\,O_d}{\textsc{maxdepth}},
+\]
+and the product $G_{\mathrm{MD}}\times\textsc{maxdepth}=(\pi/4)^2 2^k O_g O_d$
+is a single figure of merit that does not depend on the limit. NIST compares
+it with $2^{170}$ for AES-128~\cite{nist16,anand21}. When the unsplit search
+is already shallower than \textsc{maxdepth}, no parallelism is needed and the
+cost is simply $\frac{\pi}{4}2^{k/2}O_g$.
+
+\begin{plain}
+\emph{Why depth matters as much as gate count.} Grover's iterations cannot be
+done in parallel; they are a chain of more than three billion oracle calls for
+a 64-bit key. If one oracle call is 10 times shallower, the whole attack
+finishes 10 times sooner on one machine, or needs 100 times fewer machines
+under a fixed time limit, because of the square in the formula above. This is
+why several of our algorithms trade extra qubits for depth.
+\end{plain}
+
+\paragraph{A second convention (reported separately).} Two constructions
+need fewer T gates by using mid-circuit measurement. Gidney's \emph{temporary
+AND}~\cite{gidney18} computes $a\wedge b$ into a qubit holding 0 with 4 T
+gates, and erases it again with \emph{no} T gates (a measurement plus a
+classically controlled correction). It is valid only if the target is exactly
+$a\wedge b$ when it is erased. Jones' construction~\cite{jones13} performs any
+Toffoli with 4 T gates using one ancilla and a measurement. Because these use
+gates outside the model of~\cite{anand21}, we report them in a separate table
+(Table~\ref{tab:measured}) and never mix the two conventions.

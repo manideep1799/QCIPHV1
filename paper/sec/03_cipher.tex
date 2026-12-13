@@ -1,0 +1,188 @@
+\section{The A5-GMR-1 Stream Cipher}\label{sec:cipher}
+
+This section describes the cipher as a classical algorithm; there is nothing
+quantum here. Our description follows the reverse-engineered specification of
+Driessen et~al.~\cite{driessen12} as published by the Osmocom
+project~\cite{osmogmr}, and it matches the classical reference implementation
+in \code{classical\_ref/a5\_gmr1}.
+
+\subsection{Linear feedback shift registers}\label{sec:lfsr}
+
+A \emph{linear feedback shift register} (LFSR) of length $L$ is a row of $L$
+bits $s_0,s_1,\dots,s_{L-1}$ together with a set $T$ of \emph{tap}
+positions. One \emph{clock} (one step) of the register does two things:
+\begin{enumerate}
+\item compute the \emph{feedback bit} $f=\bigoplus_{i\in T} s_i$ (XOR of the
+  tapped bits);
+\item shift every bit up by one place ($s_i\leftarrow s_{i-1}$). The old top
+  bit $s_{L-1}$ falls off the end, and $f$ enters at the bottom
+  ($s_0\leftarrow f$).
+\end{enumerate}
+In all four A5-GMR-1 registers the top position $L-1$ is itself a tap.
+
+\begin{example}[An LFSR of length 5]\label{ex:lfsr}
+Take $L=5$, $T=\{2,4\}$ and state $(s_0,\dots,s_4)=(1,0,1,1,0)$. The feedback
+is $s_2\xor s_4=1\xor0=1$. After the shift the state is $(1,1,0,1,1)$: the
+new $s_0$ is the feedback, and every other bit moved up by one.
+\end{example}
+
+\begin{plain}
+An LFSR is a conveyor belt of bits. Each tick, every bit moves one step along,
+the last one drops off, and a new bit is made at the front by XOR-ing a few
+fixed positions. ``Clocking'' a register means one tick of its belt.
+\end{plain}
+
+Because the step uses only XOR, it is a \emph{linear map over} $\GF$ (the
+field with two elements, where $1+1=0$). Writing the state as a column vector
+$s$, one clock is $s\mapsto M s$ for a fixed $L\times L$ matrix $M$ of zeros
+and ones, and $n$ clocks are $s\mapsto M^{n}s$. This viewpoint becomes
+important in Algorithm~6.
+
+\subsection{The four registers}
+
+A5-GMR-1 has four LFSRs (Table~\ref{tab:regs}), 81 bits in total. In the
+notation of the code, \code{T} lists the taps \emph{other than} the top bit
+$L-1$; the full tap set is $T\cup\{L-1\}$.
+
+\begin{table}[t]
+\centering
+\caption{The registers of A5-GMR-1. ``Taps'' are the feedback positions; the
+top bit $L-1$ is always a tap as well. The last three columns describe the
+clock control (R4 bit $P_j$) and the output function (majority inputs $M_j$
+and extra bit $X_j$) for R1--R3.}
+\label{tab:regs}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Reg. & $L$ & Taps $T\cup\{L-1\}$ & Clock bit $P_j$ (R4) & Majority inputs $M_j$ & Extra $X_j$\\
+\midrule
+R1 & 19 & 13, 16, 17, 18 & 15 & 1, 6, 15 & 11\\
+R2 & 22 & 12, 16, 20, 21 & 6  & 3, 8, 14 & 1\\
+R3 & 23 & 17, 18, 21, 22 & 1  & 4, 15, 19 & 0\\
+R4 & 17 & 8, 12, 13, 16  & --- & --- & ---\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Irregular clocking (clock control)}\label{sec:clockctl}
+
+In every round R4 decides which of R1, R2, R3 move. Let
+$a=R4[15]$, $b=R4[6]$, $c=R4[1]$, and let
+\[
+m=\MAJ(a,b,c)=ab\xor ac\xor bc
+\]
+be their majority (the value held by at least two of them). Then
+\begin{center}
+R1 clocks iff $a=m$,\quad R2 clocks iff $b=m$,\quad R3 clocks iff $c=m$,\quad
+and R4 always clocks.
+\end{center}
+As a bit, ``register $j$ clocks'' is
+$\mathit{ck}_j = 1\xor s_{P_j}\xor m$ (it is 1 exactly when $s_{P_j}=m$).
+Table~\ref{tab:clocktruth} lists all eight cases. In every round at least two
+of the three registers move, and each one moves with probability $3/4$.
+
+\begin{table}[t]
+\centering
+\caption{Clock control. $a,b,c$ are R4 bits 15, 6, 1; $m$ is their majority;
+$\mathit{ck}_j=1$ means register R$j$ moves this round.}
+\label{tab:clocktruth}
+\begin{tabular}{@{}ccc@{\qquad}c@{\qquad}ccc@{}}
+\toprule
+$a$ & $b$ & $c$ & $m$ & $\mathit{ck}_1$ & $\mathit{ck}_2$ & $\mathit{ck}_3$\\
+\midrule
+0&0&0&0&1&1&1\\
+0&0&1&0&1&1&0\\
+0&1&0&0&1&0&1\\
+0&1&1&1&0&1&1\\
+1&0&0&0&0&1&1\\
+1&0&1&1&1&0&1\\
+1&1&0&1&1&1&0\\
+1&1&1&1&1&1&1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{plain}
+R4 is the referee. Every round it looks at three of its own bits, takes a vote,
+and lets each of R1, R2, R3 move only if that register's ``representative''
+bit agreed with the vote. R4 itself always moves. Since R4 never depends on
+the other registers, its whole future is fixed once the initial state is
+fixed. Algorithms~6 and~7 exploit exactly this.
+\end{plain}
+
+\subsection{Output function}\label{sec:output}
+
+After R1--R3 have (possibly) moved, one keystream bit is produced:
+\[
+y=\bigoplus_{j=1}^{3}\Bigl(\MAJ\bigl(R_j[M_j^{(1)}],R_j[M_j^{(2)}],R_j[M_j^{(3)}]\bigr)\xor R_j[X_j]\Bigr),
+\]
+with $M_j$ and $X_j$ from Table~\ref{tab:regs}. For example, R1 contributes
+$\MAJ(s_1,s_6,s_{15})\xor s_{11}$. The output depends only on R1--R3, so it
+does not matter whether R4 moves before or after the output is computed. Our
+circuits compute it just before R4 moves.
+
+\subsection{Initialisation and keystream generation}\label{sec:init}
+
+The inputs are a 64-bit key $K$ (8 bytes) and a 19-bit public frame number
+$\mathit{fn}$. Generation proceeds in five stages.
+\begin{enumerate}
+\item \textbf{Key reorganisation.} The key bytes are swapped in adjacent pairs
+  (byte order $1,0,3,2,5,4,7,6$). Then some bits of $\mathit{fn}$ are XORed
+  into fixed positions: frame bits 0--3 into the high nibble of byte 6, bits
+  4--5 into the two top bits of byte 3, bits 6--10 into bits 3--7 of byte 1,
+  and bits 11--18 into byte 0. Call the result the 64 loading bits
+  $\kappa_0,\dots,\kappa_{63}$ (most significant bit of each byte first).
+\item \textbf{Key loading (64 rounds).} All registers start at 0. In round
+  $i=0,\dots,63$: clock all four registers \emph{regularly}, then XOR
+  $\kappa_i$ into bit 0 of every register.
+\item \textbf{Forced bits.} Set bit 0 of every register to 1. This prevents
+  the all-zero state, which an LFSR never leaves.
+\item \textbf{Mixing (250 rounds).} Clock with the irregular rule of
+  Section~\ref{sec:clockctl} and throw the output away.
+\item \textbf{Keystream.} Every further round clocks irregularly and outputs
+  one bit $y_t$. A GMR-1 frame uses $2\times114$ bits (downlink and uplink).
+  For the Grover attack we need only the first $\rho=k+10=74$ bits.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  reg/.style={draw, minimum height=0.55cm, inner sep=2pt, font=\small},
+  box/.style={draw, rounded corners, fill=gray!10, font=\small, inner sep=3pt},
+  >=Stealth]
+\node[reg, minimum width=4.2cm] (r1) at (0,1.6) {R1 \; (19 bits)};
+\node[reg, minimum width=4.9cm] (r2) at (0,0.8) {R2 \; (22 bits)};
+\node[reg, minimum width=5.1cm] (r3) at (0,0)   {R3 \; (23 bits)};
+\node[reg, minimum width=3.8cm, fill=blue!8] (r4) at (0,-1.1) {R4 \; (17 bits, always clocks)};
+\node[box, align=center] (cc) at (-4.4,0.4) {clock\\control\\$\MAJ(a,b,c)$};
+\node[box, align=center] (out) at (4.6,0.8) {output\\$\bigoplus_j(\MAJ_j\xor x_j)$};
+\draw[->] (r4.west) -| node[pos=0.75, left, font=\scriptsize]{$a,b,c$} (cc.south);
+\draw[->] (cc.east) -- ++(0.4,0) |- node[pos=0.8, above, font=\scriptsize]{$\mathit{ck}_1$} (r1.west);
+\draw[->] (cc.east) -- ++(0.4,0) |- node[pos=0.8, above, font=\scriptsize]{$\mathit{ck}_2$} (r2.west);
+\draw[->] (cc.east) -- ++(0.4,0) |- node[pos=0.8, above, font=\scriptsize]{$\mathit{ck}_3$} (r3.west);
+\draw[->] (r1.east) -- (out.west|-r1.east);
+\draw[->] (r2.east) -- (out.west|-r2.east);
+\draw[->] (r3.east) -- (out.west|-r3.east);
+\draw[->] (out.east) -- ++(0.5,0) node[right]{$y_t$};
+\end{tikzpicture}
+\caption{One round of A5-GMR-1 after initialisation. R4 decides which of
+R1--R3 move; the output bit combines a majority and one extra bit from each of
+R1--R3.}
+\label{fig:structure}
+\end{figure}
+
+\begin{example}[Real numbers]\label{ex:real}
+For key $K=\texttt{0123456789ABCDEF}$ and frame number 42, over the 250
+mixing rounds R1, R2 and R3 move 187, 196 and 189 times respectively (close to
+the expected $\tfrac34\cdot250=187.5$). In the first mixing round, R4's bits
+15, 6, 1 are all 0, so $m=0$ and all three registers move. R1 changes from
+\texttt{1111100100000111111} to \texttt{0111110010000011111} (bit 0 written
+first). Its feedback is $s_{13}\xor s_{16}\xor s_{17}\xor s_{18} =
+1\xor1\xor1\xor1=0$, which enters at the left. The first 74 keystream bits are
+\begin{center}\small
+\texttt{0010001010 1011110010 0101010010 1011100100}\\
+\texttt{1101110000 0010100101 0111100110 0110}
+\end{center}
+(spaces added every 10 bits for readability)
+Appendix~\ref{app:example} traces this example in more detail.
+\end{example}

@@ -1,0 +1,125 @@
+% Quantum circuits for A5-GMR-1 and the cost of Grover key search.
+% Build:  latexmk -pdf main.tex      (or: pdflatex main; pdflatex main)
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,multirow,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{quantikz2,arrows.meta,positioning,calc,fit,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage[most]{tcolorbox}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+% ---------------------------------------------------------------------------
+% Notation
+\newcommand{\xor}{\oplus}
+\newcommand{\MAJ}{\mathrm{MAJ}}
+\newcommand{\ENC}{\mathrm{ENC}}
+\newcommand{\ENCd}{\mathrm{ENC}^{\dagger}}
+\newcommand{\GF}{\mathrm{GF}(2)}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\Tof}{\textsf{Toffoli}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\kq}{\pi}
+
+% "In plain words" boxes for first-time readers
+\newtcolorbox{plain}[1][In plain words]{
+  enhanced, breakable, colback=blue!3, colframe=blue!45!black,
+  boxrule=0.5pt, arc=2pt, left=4pt, right=4pt, top=3pt, bottom=3pt,
+  fonttitle=\bfseries\small, title={#1}, fontupper=\small}
+\newtcolorbox{caution}[1][Caution]{
+  enhanced, breakable, colback=orange!5, colframe=orange!60!black,
+  boxrule=0.5pt, arc=2pt, left=4pt, right=4pt, top=3pt, bottom=3pt,
+  fonttitle=\bfseries\small, title={#1}, fontupper=\small}
+
+% pseudocode floats are numbered 1..7 to match the repository's Algorithms 1..7
+\SetAlgorithmName{Algorithm}{algorithm}{List of algorithms}
+\SetKwComment{tcp}{$\triangleright$\ }{}
+\SetKwProg{Fn}{procedure}{:}{}
+\SetKwFunction{F}{f}
+\SetKwFunction{CF}{cf}
+\SetKwFunction{CC}{c}
+\SetKwFunction{UNC}{unc}
+\SetKwFunction{Y}{y}
+\DontPrintSemicolon
+
+% expandable \input for table rows generated into gen/
+\makeatletter\let\rowsinput\@@input\makeatother
+
+\begin{document}
+
+\title{Seven Quantum Circuits for the A5-GMR-1 Stream Cipher:\\
+Reducing the Cost of a Grover Key Search\\ on an Irregularly Clocked Cipher}
+\titlerunning{Quantum Circuits for A5-GMR-1 and Grover Key Search}
+
+\author{[Author name]}
+\authorrunning{[Author name]}
+\institute{[Department and institution]\\
+\textit{Draft prepared for supervisor review}}
+
+\maketitle
+
+\begin{abstract}
+Grover's algorithm can find the secret key of a cipher with about $2^{k/2}$
+evaluations instead of $2^{k}$, but what an attack really costs depends on the
+quantum circuit that evaluates the cipher. Following the method of Anand
+et~al.\ (INDOCRYPT~2021), we build and cost reversible quantum circuits for
+A5-GMR-1, the 64-bit-key stream cipher of the GMR-1 satellite-phone standard.
+Unlike the ciphers studied by Anand et~al., A5-GMR-1 clocks three of its four
+registers \emph{irregularly}, depending on secret data; that turns every
+register shift into a \emph{controlled} operation and is the main source of
+cost. We present seven circuits (Algorithms~1--7). Every one of them computes
+the same 74 keystream bits as a classical reference implementation, on every
+key/frame pair we tested. Starting from a baseline that uses 25{,}956 Toffoli
+gates, a Clifford+T depth of 111{,}306 and 231 qubits, the improvements are:
+relabelling qubits instead of swapping them; two-layer conditional shifts built
+from reversals; a one-Toffoli majority; replacing 250 conditional clocks by
+``count the clocks, then jump'' with a binary barrel of matrix powers; and
+Toffoli-minimal controlled linear maps. We prove that any
+NOT/CNOT/Toffoli circuit for a controlled linear map $A$ needs at least
+$\rank(A\xor I)$ Toffoli gates, and our final circuit meets this bound for
+every controlled register clock. Among circuits that clean up after
+themselves, Algorithm~7 offers a range of trade-offs, from 261 qubits at
+depth 20{,}123 to 7{,}582 Toffoli gates at depth 7{,}484 on 1{,}739 qubits.
+The fastest oracle-only circuit uses 6{,}526 Toffoli gates (4.0$\times$
+fewer than the baseline), T-depth 1{,}572 (25.6$\times$ lower) and depth
+4{,}911 (22.7$\times$ lower), at the price of 1{,}958 qubits. In Grover terms the total gate count falls from
+$2^{51.49}$ to $2^{49.65}$, and the NIST-style figure of merit
+$G_{\mathrm{MD}}\times\mathrm{MAXDEPTH}$ from $2^{100.91}$ to $2^{94.56}$.
+A separate, clearly marked section reports preliminary further improvements
+and an observation that one key bit never influences the keystream.
+The paper is written so that a reader meeting reversible circuits and Grover's
+algorithm for the first time can follow every step.
+\keywords{Grover's algorithm \and quantum resource estimation \and A5-GMR-1
+\and stream cipher \and reversible circuits \and Toffoli count \and
+T-depth \and LFSR}
+\end{abstract}
+
+\input{sec/01_intro}
+\input{sec/02_background}
+\input{sec/03_cipher}
+\input{sec/04_baseline}
+\input{sec/05_alg3_alg4}
+\input{sec/06_alg5}
+\input{sec/07_alg6}
+\input{sec/08_bound}
+\input{sec/09_alg7}
+\input{sec/10_verification}
+\input{sec/11_results}
+\input{sec/12_further}
+\input{sec/13_discussion}
+
+\input{sec/refs}
+
+\appendix
+\input{sec/14_appendix}
+
+\end{document}

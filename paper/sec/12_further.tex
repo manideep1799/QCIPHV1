@@ -1,0 +1,170 @@
+\section{Further Improvements (Preliminary)}\label{sec:further}
+
+\begin{caution}[Status of this section]
+The results in this section come from experimental code that is \textbf{not
+yet part of the repository} (a builder that adds switchable options on top of
+Algorithm~7). Every circuit reported here reproduces the classical reference
+keystream on 10 key/frame pairs. The clean ones return every scratch qubit to
+0, and all Gidney AND pairs pass the validity checks. The circuits have not
+been through the repository's full test suite or an independent review, so
+the numbers should be treated as preliminary.
+\end{caution}
+
+\subsection{Observation: one key bit never reaches the keystream}\label{sec:dead}
+
+\begin{proposition}\label{prop:dead}
+The 64th loading bit $\kappa_{63}$ has no influence on the keystream. It is
+the least significant bit of key byte~6 (key qubit 55), and no frame bit is
+XORed into it. Consequently, for every frame number, the keys $K$ and
+$K\xor\texttt{0000000000000100}$ (hexadecimal, byte 0 first) produce
+identical keystreams.
+\end{proposition}
+
+\begin{proof}
+In the last loading round, $\kappa_{63}$ is XORed into bit 0 of each register
+\emph{after} that round's clock. The very next step is the forced-bit step,
+which sets bit 0 of every register to 1 whatever its value. No operation
+reads bit 0 in between. So the register state after the forced bits, and
+therefore everything that follows, does not depend on $\kappa_{63}$. By the
+byte-pair swap, loading byte 7 is key byte 6, and bit position 63 is its least
+significant bit. The frame number only touches loading bytes 0, 1, 3 and 6
+(Section~\ref{sec:init}).
+\end{proof}
+
+We confirmed this experimentally on 200 out of 200 random key/frame pairs,
+comparing 228-bit keystreams. We also checked the loading stage directly. It
+is affine over $\GF$, and its 64-bit-key-to-81-bit-state map has rank exactly
+63, so bit 55 is the only key bit lost at that stage.
+
+\paragraph{Relation to earlier work.} Bhartia and Simpson~\cite{bhartia16}
+reported that the initialisation of A5-GMR-1 has flaws, so that multiple
+(key, frame) pairs produce the same keystream. Proposition~\ref{prop:dead} is
+consistent with that finding and may be a special case of it. We do not
+claim it as new. Whether their paper states this exact fact should be
+checked. The proposition also concerns the cipher as specified in our
+reference, which has not been validated against external test vectors
+(Section~\ref{sec:verification}).
+
+\paragraph{Consequence for Grover.} Two keys are marked instead of one, so
+Grover needs $\frac{\pi}{4}\sqrt{2^{64}/2}=\frac{\pi}{4}2^{31.5}$ iterations.
+Equivalently, one can search only the 63 live key bits. Every Grover
+T-count, gate count, depth and $DW$ exponent in Table~\ref{tab:grover} drops
+by $0.5$, and the $G_{\mathrm{MD}}\times\textsc{maxdepth}$ exponent drops by
+$1$.
+
+\subsection{In-place key loading}\label{sec:inplace}
+
+The loading stage (64 regular clocks, key XORs and forced bits) is affine: the
+81 register bits afterwards equal $A\kappa\xor c$ for a fixed $81\times64$
+matrix $A$ and a constant $c$. So we can skip the 64 loading rounds and
+produce this state directly:
+\begin{enumerate}
+\item choose 63 register qubits (``slots'') whose rows of $A$ are linearly
+  independent, and let the search register \emph{be} these slots, each holding
+  one live key bit (frame bits are added with NOT gates as before);
+\item apply a CNOT circuit for the $63\times63$ matrix that maps the key bits
+  to the slots' required values. It is synthesised for low depth with the
+  method of Kutin, Moulton and Smithline~\cite{kms07};
+\item fill the remaining 14 non-forced register qubits, which start at 0, as
+  XORs of slots;
+\item set the 4 forced bits with NOT gates. No history qubits are needed,
+  because these qubits start at 0.
+\end{enumerate}
+This removes the 64-qubit key register and the 4 history qubits:
+\textbf{68 fewer qubits}. Applied to \code{clean\_narrow} alone, the width
+falls from 261 to 193 and $DW$ from 5.25\,M to 3.92\,M.
+
+\subsection{Other options}
+
+\begin{description}
+\item[Scratch reuse.] After clean mixing, the recorded clock-bit and carry
+  qubits are 0 again. The 74 keystream qubits and the keystream clock bits can
+  be allocated from them instead of from new qubits.
+\item[Pipelined clock bits.] The clock bits of round $t+1$ are computed into
+  a second 3-qubit buffer while round $t$ is shifting. Their inputs are
+  linear forms of R4's \emph{current} qubits, as in ingredient (c). This hides
+  the latency of the clock control. With in-place loading, reuse and
+  pipelining, a $B=1$ circuit has T-depth 4{,}000, depth 11{,}493 and
+  192 qubits ($DW=2.21$\,M).
+\item[Rotation-decomposed barrel.] $M^{2^w}$ can be written as a rotation by
+  $2^w$ combined with a correction matrix. A controlled rotation by $s$ costs two
+  Fredkin layers by the three-reversal identity:
+  $\mathrm{rot}(s)=\mathrm{rev}(0..L{-}1)$, then $\mathrm{rev}(0..s{-}1)$ and
+  $\mathrm{rev}(s..L{-}1)$ in parallel (the proof is as for
+  Lemma~\ref{lem:rev}). The correction is applied with transvections. This
+  uses more Toffolis than the bound $L$, but the long sequential transvection
+  chains disappear, so the depth falls.
+\item[Counter variant (oracle-only).] Each block's counts are added into an
+  8-bit counter per register with a ripple-carry adder~\cite{cuccaro04}. A
+  single barrel at the end then applies the total. Small blocks thus get the
+  512-Toffoli barrel of a single block, and the 24 counter qubits are left
+  for $\ENCd$.
+\end{description}
+
+\subsection{Results of the combinations}
+
+Table~\ref{tab:exp} gives the four most useful combinations. E1 is clean,
+with block 15, in-place loading, reuse, pipelining and rotation-decomposed
+powers for $w\in\{1,2,3\}$. E2 is the same with block 31 and $w\in\{1..4\}$.
+E3 is the counter variant with block 31 (oracle-only). E4 is
+\code{oracle\_fresh} plus in-place loading, pipelining and rotation-decomposed
+powers for all $w\ge1$.
+
+\begin{table}[t]
+\centering
+\caption{Preliminary combinations (not in the repository). Top: cost of
+$\ENC$ as in Tables~\ref{tab:enc} and~\ref{tab:gdw}. Bottom: Grover cost
+with $\frac{\pi}{4}2^{32}$ iterations, as in Table~\ref{tab:grover}; with
+the dead key bit, subtract 0.5 from each of the first four exponents.}
+\label{tab:exp}
+\small\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l rrrrrrr@{}}
+\toprule
+Circuit & Toffoli & Clifford & T & T-depth & Depth & Qubits & $DW$\\
+\midrule
+E1 (clean, block 15) & 11{,}674 & 147{,}807 & 81{,}718 & 3{,}244 & 10{,}087 & 192 & 1.94\,M\\
+E2 (clean, block 31) & 10{,}208 & 134{,}073 & 71{,}456 & 2{,}792 & 8{,}966 & 283 & 2.54\,M\\
+E3 (counter)$^{\dagger}$ & 8{,}011 & 108{,}849 & 56{,}077 & 3{,}344 & 10{,}119 & 307 & 3.11\,M\\
+E4 (\code{oracle\_fresh}+)$^{\dagger}$ & 6{,}787 & 93{,}510 & 47{,}509 & 1{,}372 & 4{,}574 & 1{,}890 & 8.64\,M\\
+\bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\begin{tabular}{@{}l ccccc@{}}
+\toprule
+Circuit & T & $G$ & $D$ & $DW$ & $G_{\mathrm{MD}}\times\textsc{maxdepth}$\\
+\midrule
+\rowsinput gen/grover_exp.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What the experiments add.}
+\begin{itemize}
+\item \textbf{E1} has the best depth$\times$width of everything we built:
+  $DW=1.94$\,M on 192 qubits. That is 2.7 times better than the best
+  repository circuit (\code{clean\_narrow}, 5.25\,M) and 13 times better than
+  the baseline. It also runs twice as fast as \code{clean\_narrow} (depth
+  10{,}087 versus 20{,}123) with 69 fewer qubits.
+\item \textbf{E4} has the lowest depth and T-depth of everything we built
+  (4{,}574 and 1{,}372). It needs slightly more Toffolis than
+  \code{oracle\_fresh}, because the rotation-decomposed powers are above the
+  bound.
+\item Under the measurement-assisted convention the T counts are 43{,}192
+  (E1), 37{,}028 (E2), 28{,}240 (E3) and 27{,}148 (E4).
+\end{itemize}
+
+\subsection{Ideas that did not help}
+
+For completeness, some ideas were tried and rejected:
+\begin{itemize}
+\item \emph{computing the three output majorities in parallel} into
+  temporary qubits: one Toffoli layer fewer per round, but two extra Toffolis,
+  and the full circuit came out deeper;
+\item \emph{fewer fan-out copies} than $\lfloor L/2\rfloor$: fewer qubits, but
+  the depth grows more than the width shrinks, so $DW$ gets worse;
+\item \emph{transvections also for $w=0$} (instead of the folded clock): the
+  same Toffoli count but about 3.5 times the depth;
+\item \emph{an AND-tree comparator} instead of the comparator cost formula
+  of~\cite{anand21}: a change below 1\% of the oracle cost.
+\end{itemize}

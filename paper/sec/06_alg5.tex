@@ -1,0 +1,203 @@
+\section{Algorithm 5: Shallow Controlled Shifts and a One-Toffoli Majority}\label{sec:alg5}
+
+Algorithm~5 keeps Algorithm~3's relabelling and is again a \emph{clean}
+circuit. It makes two independent improvements: controlled shifts become
+shallow (Sections~\ref{sec:rev}--\ref{sec:fan}) and majorities become cheap
+(Section~\ref{sec:maj1}). The code is in \code{algorithm5\_a5gmr1\_par.py}.
+
+\subsection{The problem: a Fredkin chain is a queue}
+
+In the chain Fredkin$(R[L{-}1],R[L{-}2])$, Fredkin$(R[L{-}2],R[L{-}3])$,
+\dots{} every gate shares a qubit with the next one and all share the control.
+No two can run at the same time. A controlled shift therefore has depth
+$10(L-1)$ and T-depth $4(L-1)$: 180/210/220 and 72/84/88 for R1/R2/R3. With
+the three tap Toffolis, one controlled clock of R1 has T-depth 84 and depth
+204, and this happens 324 times.
+
+\subsection{Idea 1: a rotation is two reversals}\label{sec:rev}
+
+\begin{lemma}[Two-reversal identity]\label{lem:rev}
+Let $\mathrm{rev}(i..j)$ reverse the order of positions $i,\dots,j$. On $L$
+positions, $\mathrm{rev}(0..L{-}1)$ followed by $\mathrm{rev}(1..L{-}1)$ moves
+the content of every position $p$ to position $p+1 \bmod L$: it is a rotation
+by one.
+\end{lemma}
+
+\begin{proof}
+The first reversal sends $p$ to $L-1-p$. If $p\le L-2$, then $L-1-p\ge1$, and
+the second reversal sends it to $1+(L-1)-(L-1-p)=p+1$. If $p=L-1$, the first
+reversal sends it to $0$, which the second reversal does not touch.
+\end{proof}
+
+A reversal is a set of SWAPs on \emph{disjoint} pairs: $(0,L{-}1)$,
+$(1,L{-}2)$, and so on. All of them can run at the same time, so a reversal
+is \emph{one layer}. The controlled version is one layer of Fredkins with the
+same control. The two reversals use $\lfloor L/2\rfloor+\lfloor
+(L-1)/2\rfloor=L-1$ Fredkins, exactly as many as the chain. The Toffoli count
+is unchanged; only the depth changes (Figure~\ref{fig:rev}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.85cm, y=0.95cm, every node/.style={font=\small}]
+\def\rowA{{"a","b","c","d","e"}}
+\foreach \y/\lst/\name in {2/{a,b,c,d,e}/start, 1/{e,d,c,b,a}/{after $\mathrm{rev}(0..4)$}, 0/{e,a,b,c,d}/{after $\mathrm{rev}(1..4)$}}{
+  \foreach \v [count=\i from 0] in \lst {
+    \node[draw, minimum size=0.55cm] (n\y\i) at (\i,\y) {\v};
+  }
+  \node[anchor=west, font=\scriptsize] at (5.0,\y) {\name};
+}
+\foreach \i in {0,...,4}{\node[font=\scriptsize, gray] at (\i,2.5) {\i};}
+% layer 1 arrows
+\foreach \i/\j in {0/4,1/3,3/1,4/0}{\draw[-{Stealth}, blue!60!black, shorten >=2pt, shorten <=2pt] (n2\i.south) -- (n1\j.north);}
+\draw[-{Stealth}, blue!60!black, shorten >=2pt, shorten <=2pt] (n22.south) -- (n12.north);
+% layer 2 arrows
+\draw[-{Stealth}, gray, shorten >=2pt, shorten <=2pt] (n10.south) -- (n00.north);
+\foreach \i/\j in {1/4,2/3,3/2,4/1}{\draw[-{Stealth}, red!60!black, shorten >=2pt, shorten <=2pt] (n1\i.south) -- (n0\j.north);}
+\node[font=\scriptsize, blue!60!black, anchor=east] at (-0.5,1.5) {layer 1};
+\node[font=\scriptsize, red!60!black, anchor=east] at (-0.5,0.5) {layer 2};
+\end{tikzpicture}
+\caption{Lemma~\ref{lem:rev} for $L=5$. Reversing all positions and then
+positions 1--4 turns \texttt{abcde} into \texttt{eabcd}, a rotation by one.
+Each layer is a set of swaps on disjoint pairs, so it takes one time step
+instead of four. Made conditional, each layer is one time step of Fredkins
+sharing the same control value.}
+\label{fig:rev}
+\end{figure}
+
+\subsection{Idea 2: copy the control (fan-out)}\label{sec:fan}
+
+There is one more queue: all Fredkins of a layer use the same control qubit,
+and a qubit can take part in only one gate at a time. The remedy is to make
+\emph{copies} of the control. CNOT$(\mathit{ctl}\to\mathit{cp})$ on a qubit
+$\mathit{cp}$ holding 0 gives $\mathit{cp}=\mathit{ctl}$. A doubling tree
+(every qubit that already holds the value copies it into a new one in the
+next step) makes $m$ copies in $\lceil\log_2(m+1)\rceil$ steps
+(Figure~\ref{fig:fanout}). Each Fredkin of a layer uses its own copy. After
+the shift the tree is run backwards (``un-fan-out''), so the copies return to
+0. Algorithm~5 uses $\lfloor L/2\rfloor$ copies per register: $9+11+11=31$
+extra qubits.
+
+\begin{plain}
+\emph{Is copying a qubit allowed?} Quantum states cannot be cloned in
+general. Here, though, we only XOR a value into a qubit holding 0, and then
+undo it. If the control is in a superposition of 0 and 1, the copies become
+\emph{entangled} with it: the joint state is ``all copies 0'' or ``all copies
+1'' together. That is exactly what we need for using them as controls. It
+costs only CNOTs, which are cheap, and it never adds a Toffoli.
+\end{plain}
+
+\begin{figure}[t]
+\centering
+\begin{quantikz}[row sep=0.3cm, column sep=0.45cm]
+\lstick{$\mathit{ctl}$} & \ctrl{1} & \ctrl{2} & & \rstick{$\mathit{ctl}$}\\
+\lstick{$|0\rangle$} & \targ{} & & \ctrl{2} & \rstick{$\mathit{ctl}$}\\
+\lstick{$|0\rangle$} & & \targ{} & & \rstick{$\mathit{ctl}$}\\
+\lstick{$|0\rangle$} & & & \targ{} & \rstick{$\mathit{ctl}$}
+\end{quantikz}
+\caption{Fan-out by doubling. After step 1 two qubits hold the control value;
+after step 2, three. Here the last two CNOTs could share a step; in general
+$m$ copies need $\lceil\log_2(m+1)\rceil$ steps.}
+\label{fig:fanout}
+\end{figure}
+
+With both ideas, the controlled shift has two Fredkin layers (T-depth 8,
+depth 20) instead of a chain of $L-1$. Table~\ref{tab:perclock} shows the
+effect on one complete controlled clock, taps included.
+
+\begin{table}[t]
+\centering
+\caption{One controlled clock (taps + shift), measured on the circuits:
+Toffoli count / T-depth / full depth. Algorithm~7's version
+(Section~\ref{sec:alg7}) is included for later reference.}
+\label{tab:perclock}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Register & Alg.~3 (chain) & Alg.~5 (two reversals) & Alg.~7 (folded taps)\\
+\midrule
+R1 ($L=19$) & 21 / 84 / 204 & 21 / 20 / 50 & 19 / 12 / 36\\
+R2 ($L=22$) & 24 / 96 / 234 & 24 / 20 / 50 & 22 / 12 / 36\\
+R3 ($L=23$) & 25 / 100 / 244 & 25 / 20 / 50 & 23 / 12 / 36\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Idea 3: majority with one Toffoli}\label{sec:maj1}
+
+\begin{lemma}\label{lem:maj}
+$\MAJ(a,b,c)=a\xor\bigl((a\xor b)\wedge(a\xor c)\bigr)$.
+\end{lemma}
+
+\begin{proof}
+If $b$ and $c$ both differ from $a$, both brackets are 1, and the right-hand
+side is $1\xor a$. That is the majority, since $b=c=1\xor a$. Otherwise at
+least one of $b,c$ equals $a$, so the AND is 0 and the right-hand side is $a$.
+That is again the majority, because $a$ and that equal bit form two of the
+three votes.
+\end{proof}
+
+The circuit (Figure~\ref{fig:maj}) XORs $a$ into $b$ and $c$, uses one Toffoli
+to compute $(a\xor b)(a\xor c)$ into the target, XORs $a$ into the target, and
+restores $b$ and $c$. One Toffoli replaces three. Every majority is computed
+and later uncomputed, so the saving is 4 Toffolis per majority pair:
+$324\times4=1{,}296$ for the clock control and $74\times3\times4=888$ for
+the output, \textbf{2{,}184} in total.
+
+\begin{figure}[t]
+\centering
+\begin{quantikz}[row sep=0.3cm, column sep=0.45cm]
+\lstick{$a$} & \ctrl{1} & \ctrl{2} & & \ctrl{3} & \ctrl{2} & \ctrl{1} & \rstick{$a$}\\
+\lstick{$b$} & \targ{} & & \ctrl{1} & & & \targ{} & \rstick{$b$}\\
+\lstick{$c$} & & \targ{} & \ctrl{1} & & \targ{} & & \rstick{$c$}\\
+\lstick{$|0\rangle$} & & & \targ{} & \targ{} & & & \rstick{$\MAJ(a,b,c)$}
+\end{quantikz}
+\caption{Majority with one Toffoli (Lemma~\ref{lem:maj}). When the Toffoli
+fires, $b$ and $c$ hold $a\xor b$ and $a\xor c$.}
+\label{fig:maj}
+\end{figure}
+
+\paragraph{Ordering for the measured convention.} The uncomputing version
+(\code{unmaj}) applies CNOT$(a\to t)$ \emph{before} its Toffoli. At that
+moment the target holds exactly $(a\xor b)(a\xor c)$, which is the condition
+for a Gidney AND-erase that costs no T gates (Section~\ref{sec:cost}).
+The repository tags every such compute/erase pair and checks the condition
+automatically.
+
+\begin{algorithm}[t]
+\caption{Shallow controlled clock and one-Toffoli majority}\label{alg:5}
+\Fn{\CF{$R,\mathit{ctl},\mathit{cp}_{1..\lfloor L/2\rfloor}$}}{
+  \lFor{$i\in T$}{Toffoli$(q(i),\mathit{ctl}\to q(L-1))$}
+  fan-out $\mathit{ctl}$ into $\mathit{cp}$ (CNOT doubling tree)\;
+  \lFor(\tcp*[f]{layer 1, parallel}){$i<\lfloor L/2\rfloor$}{Fredkin$(\mathit{cp}_i;R[i],R[L-1-i])$}
+  \lFor(\tcp*[f]{layer 2, parallel}){$i<\lfloor (L-1)/2\rfloor$}{Fredkin$(\mathit{cp}_i;R[1+i],R[L-1-i])$}
+  un-fan-out (the tree in reverse)\;
+}
+\Fn{$\mathrm{maj}(a,b,c\to t)$}{CNOT$(a\to b)$; CNOT$(a\to c)$; Toffoli$(b,c\to t)$;
+  CNOT$(a\to t)$; CNOT$(a\to c)$; CNOT$(a\to b)$}
+\Fn{$\mathrm{unmaj}(a,b,c\to t)$}{CNOT$(a\to b)$; CNOT$(a\to c)$; CNOT$(a\to t)$;
+  Toffoli$(b,c\to t)$\tcp*[f]{AND-erase}; CNOT$(a\to c)$; CNOT$(a\to b)$}
+Assembly as in Algorithm~\ref{alg:3}, using these \CF{} and maj/unmaj.
+\end{algorithm}
+
+\subsection{Cost}
+
+The Toffoli count falls by the 2{,}184 of the majority trick, to 23{,}772.
+CNOTs rise: before expansion, from 6{,}854 to 32{,}402. Of the $+25{,}548$,
+20{,}088 are for fan-out ($2\times31$ per round) and 5{,}460 for the extra
+CNOTs of the one-Toffoli majorities. But the circuit is much shallower:
+
+\begin{center}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & Toffoli & T-depth & depth & qubits & $DW$\\
+\midrule
+Alg.~3 & 25{,}956 & 40{,}184 & 96{,}110 & 231 & 22.2\,M\\
+Alg.~5 & 23{,}772 & 9{,}076 & 26{,}125 & 262 & 6.84\,M\\
+\midrule
+change & $-8\%$ & $\div4.4$ & $\div3.7$ & $+31$ & $\div3.2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Algorithm~5 is the best \emph{clean} circuit among Algorithms~1--6
+on every depth-related metric. It also beats the oracle-only Algorithm~4 on
+depth and width at the same time.

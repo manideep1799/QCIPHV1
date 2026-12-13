@@ -1,0 +1,228 @@
+\section{Algorithm 7: Every Controlled Clock at the Lower Bound}\label{sec:alg7}
+
+Algorithm~7 combines the shallow shifts of Algorithm~5 with the
+count-then-jump idea of Algorithm~6, and it rebuilds every component so that
+it uses the fewest possible Toffolis. It can also be run in a \emph{clean}
+mode, which Algorithm~6 cannot. It has six ingredients, (a)--(f). The code is
+in \code{algorithm7\_a5gmr1\_min.py} and \code{gf2\_transvect.py}.
+
+\subsection{(a) Folded taps: a controlled clock in exactly $L$ Toffolis}
+
+The three tap Toffolis of $\mathit{cf}$ all add something into the top bit
+under the same control. Since
+$\mathit{ctl}\cdot x_a\xor\mathit{ctl}\cdot x_b\xor\mathit{ctl}\cdot x_c
+=\mathit{ctl}\cdot(x_a\xor x_b\xor x_c)$, we can first XOR $x_b$ and $x_c$
+into $x_a$ with two CNOTs, apply \emph{one} Toffoli, and restore $x_a$
+(Figure~\ref{fig:fold}). Together with the $L-1$ Fredkins of the two
+reversals, a controlled clock costs exactly $L$ Toffolis, which is the lower
+bound of Corollary~\ref{cor:clock}. One Toffoli also has less T-depth than
+three Toffolis that share a target: per controlled clock the T-depth drops
+from 20 to 12 and the depth from 50 to 36 (Table~\ref{tab:perclock}).
+
+\begin{figure}[t]
+\centering
+\begin{quantikz}[row sep=0.3cm, column sep=0.45cm]
+\lstick{$\mathit{ctl}$} & & & \ctrl{1} & & & \rstick{$\mathit{ctl}$}\\
+\lstick{$x_a$} & \targ{} & \targ{} & \ctrl{3} & \targ{} & \targ{} & \rstick{$x_a$}\\
+\lstick{$x_b$} & \ctrl{-1} & & & & \ctrl{-1} & \rstick{$x_b$}\\
+\lstick{$x_c$} & & \ctrl{-2} & & \ctrl{-2} & & \rstick{$x_c$}\\
+\lstick{top} & & & \targ{} & & & \rstick{top $\xor\,\mathit{ctl}(x_a\xor x_b\xor x_c)$}
+\end{quantikz}
+\caption{Folded taps: the three tap Toffolis of a controlled clock replaced by
+one Toffoli and four CNOTs.}
+\label{fig:fold}
+\end{figure}
+
+\subsection{(b) A barrel with the fewest possible Toffolis}
+
+Algorithm~6 turned each CNOT of a Gauss--Jordan circuit into a Toffoli. That
+uses many more Toffolis than the bound requires. Algorithm~7 uses a different
+decomposition.
+
+\begin{definition}
+A \emph{transvection} is a linear map $\tau(v)=v\xor(w\cdot v)\,y$ with
+non-zero vectors $w,y$ satisfying $w\cdot y=0$. It adds the fixed vector $y$
+whenever the parity check $w\cdot v$ is 1. Applying it twice gives the
+identity.
+\end{definition}
+
+\begin{lemma}\label{lem:transv}
+Every invertible matrix $A$ over $\GF$ is a product of exactly
+$r=\rank(A\xor I)$ transvections.
+\end{lemma}
+
+\begin{proof}
+By induction on $r$; for $r=0$, $A=I$. If $A\neq I$, pick $x$ with $Ax\neq x$
+and let $y=(A\xor I)x=Ax\xor x$. Let $K=\ker(A\xor I)$ be the vectors that $A$
+fixes. First, $Ax\notin\mathrm{span}(y)+K$. If $Ax\in K$, then
+$A(Ax)=Ax$, hence $Ax=x$ because $A$ is invertible, a contradiction. If
+$Ax\in y+K$, then $x=Ax\xor y\in K$, again a contradiction. Hence there is a
+vector $w$ with $w\cdot(Ax)=1$, $w\cdot y=0$ and $w\cdot k=0$ for all
+$k\in K$. Let $\tau(v)=v\xor(w\cdot v)y$. Then $\tau Ax=Ax\xor y=x$, and for
+$k\in K$, $\tau Ak=\tau k=k$. So $\tau A$ fixes $K$ and also $x\notin K$:
+its fixed space is strictly larger, and $\rank(\tau A\xor I)\le r-1$. By
+induction $\tau A$ is a product of at most $r-1$ transvections, and so
+$A=\tau(\tau A)$ is a product of at most $r$. Fewer than $r$ is impossible:
+$\rank(\tau\xor I)=1$ for a transvection, and
+$XY\xor I=X(Y\xor I)\xor(X\xor I)$ shows
+$\rank(XY\xor I)\le\rank(X\xor I)+\rank(Y\xor I)$, so a product of $q$
+transvections has $\rank(\cdot\xor I)\le q$.
+\end{proof}
+
+\paragraph{One Toffoli per controlled transvection.} To apply
+$v\mapsto v\xor z\,(w\cdot v)\,y$ under a control $z$:
+\begin{enumerate}
+\item \emph{fold}: with CNOTs, XOR all other positions of $w$ into one of
+  them, $s$, so that qubit $s$ holds the parity $w\cdot v$. In these new
+  coordinates the vector to add becomes some $u$ with $u_s=w\cdot y=0$, so
+  qubit $s$ itself is not changed;
+\item \emph{spread}: to XOR one bit $\beta$ into all positions of $u$ at once,
+  pick one of them, $t$. Apply CNOTs from $t$ to the others, then
+  Toffoli$(z,s\to t)$, then the same CNOTs again. The others first become
+  $o\xor t$ and finally $(o\xor t)\xor(t\xor\beta)=o\xor\beta$;
+\item \emph{unfold}: undo step 1.
+\end{enumerate}
+Folds and spreads are arranged as balanced trees, so their CNOT depth grows
+only logarithmically with $L$. Every controlled $M_j^{2^w}$ therefore costs
+exactly $\rank(M_j^{2^w}\xor I)=L$ Toffolis, and a full barrel for the three
+registers costs $8\times64=512$, the bound. The code multiplies every
+decomposition back out, and it simulates every gate list on all basis vectors
+for both control values before using it.
+
+\subsection{(c) One Toffoli for all three clock bits}
+
+Write $s_0,s_1,s_2$ for R4 bits 15, 6, 1 and set $a=s_0\xor s_1$,
+$b=s_0\xor s_2$. By Lemma~\ref{lem:maj}, $m=s_0\xor ab$, so
+\[
+\mathit{ck}_1=1\xor s_0\xor m=1\xor ab,\qquad
+\mathit{ck}_2=1\xor s_1\xor m=1\xor a\xor ab,\qquad
+\mathit{ck}_3=1\xor b\xor ab .
+\]
+A \emph{single} product $ab$, computed with one Toffoli, gives all three clock
+bits after a few CNOTs and NOTs. The majority qubit \code{mj} is no longer
+needed.
+
+In the mixing phase this goes further. R4 is clocked regularly, so its state
+after $t$ rounds is $M_4^{t}$ times its state at the start of a block. The
+bits $s_0,s_1,s_2$ of round $t$, and hence $a$ and $b$, are therefore known
+XORs of the R4 qubits \emph{at the start of the block}. They can be loaded
+with CNOTs straight into the clock-bit qubits, for all rounds of a block at
+once. All the clock-bit Toffolis of a block can then run in parallel, and R4
+does not move until the block is finished.
+
+\subsection{(d) A shallow adder tree}
+
+The carry-save tree of Algorithm~6 is kept: it uses $n-H(n)$ one-Toffoli full
+and half adders, which is the minimum~\cite{boyar08}. It is now scheduled in
+\emph{rounds}: in each weight, the bits are grouped into disjoint triples
+that are all added at the same time. The depth of the tree becomes
+logarithmic in $n$ instead of linear.
+
+\subsection{(e) The output bit written straight into $y_t$}
+
+The output qubit $y_t$ starts at 0 and only ever receives XORs. So each
+register's term $\MAJ_j\xor x_j$ can be added \emph{directly} into $y_t$,
+using the one-Toffoli majority of Figure~\ref{fig:maj} with $y_t$ as target
+and one CNOT for $x_j$. No \code{me} or \code{ot} scratch is needed, and
+nothing has to be uncomputed. That is 3 Toffolis per output bit, compared
+with 6 in Algorithm~5 and 18 in the baseline.
+
+\subsection{(f) Clean batching in chunks}
+
+Algorithm~6 had to leave its 750 clock bits and 732 carries dirty, because it
+records all 250 rounds at once. Algorithm~7 processes the mixing phase in
+\emph{blocks} of $B$ rounds. For each block:
+\begin{enumerate}
+\item \textbf{record} the block's $3B$ clock bits (ingredient (c));
+\item \textbf{count} them with a shallow adder tree per register (d);
+\item \textbf{jump}: apply the barrel of controlled powers $M_j^{2^w}$ for
+  every bit of the count (b). For $w=0$ the shallower folded clock (a) is used.
+  Both have $L$ Toffolis;
+\item \textbf{un-record}: replay steps 1--2 backwards, which returns the clock
+  bits and carries to 0. This is allowed because step 3 uses them only as
+  controls and does not touch R4;
+\item advance R4 by $B$ regular clocks (tap CNOTs and relabelling).
+\end{enumerate}
+The same scratch qubits serve every block. The block size $B$ trades qubits
+for Toffolis and depth. $B=1$ needs no adder at all (the count is the clock
+bit itself): it is Algorithm~5 with ingredients (a), (c), (e). $B=250$ is a
+single block, as in Algorithm~6, but clean. An \emph{oracle-only} variant
+skips step~4 and leaves the cleaning to $\ENCd$, as Algorithm~6 does.
+Finally, in the keystream phase the variant \code{fresh\_clock} writes each
+round's clock bits into 3 fresh qubits and never erases them. This saves one
+Toffoli per keystream round and, more importantly, the depth of erasing.
+
+\begin{algorithm}[t]
+\caption{Toffoli-minimal ENC with chunked batching (block size $B$)}\label{alg:7}
+key loading and forced bits as in Algorithm~\ref{alg:5}\;
+\For(\tcp*[f]{mixing}){each block of $B$ rounds}{
+  \For{$t=1..B$}{load $a_t,b_t$ by CNOTs from R4's block-start qubits;
+    Toffoli$(a_t,b_t\to c_{1,t})$; CNOT/NOT fix-ups give $\mathit{ck}_{1..3,t}$}
+  \lFor{$j=1,2,3$}{$(n_{j,w})_w\leftarrow$ shallow carry-save sum of $\mathit{ck}_{j,1..B}$}
+  \For{$j=1,2,3$ and each bit $w$ of the count}{
+    \leIf{$w=0$}{folded clock (a), controlled on $n_{j,0}$}
+    {controlled $M_j^{2^w}$ by $L$ transvections (b), controlled on $n_{j,w}$}
+  }
+  \lIf{clean}{replay the record and count gates in reverse}
+  advance R4 by $B$ clocks\tcp*[f]{CNOTs + relabelling}
+}
+\For(\tcp*[f]{keystream}){$t=0$ \KwTo $73$}{
+  clock bits with one Toffoli (c)\;
+  folded controlled clocks of R1, R2, R3 (a) with two-reversal shifts\;
+  $y_t\leftarrow\bigoplus_j(\MAJ_j\xor x_j)$ with 3 Toffolis (e)\;
+  \lIf{not \code{fresh\_clock}}{erase the clock bits}
+  \F{R4}\;
+}
+\end{algorithm}
+
+\subsection{Presets and their cost}
+
+The code offers five settings, chosen from a sweep over all options. They are
+the Pareto-best ones: none is beaten by another setting on every metric at
+once. Table~\ref{tab:presets} gives their Toffoli budgets.
+
+\begin{table}[t]
+\centering
+\caption{Presets of Algorithm~7 and where their Toffolis go. ``Clock'' counts
+the mixing-phase clock-bit Toffolis (twice in clean mode, for record and
+un-record). Each keystream round has $1+(19+22+23)+3+1=69$ Toffolis, or 68
+with \code{fresh\_clock}.}
+\label{tab:presets}
+\small\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccc@{\quad}rrrr@{\quad}rr@{}}
+\toprule
+Preset & $B$ & clean & fresh & clock & tree & barrel & keystr. & Toffoli & qubits\\
+\midrule
+\code{clean\_narrow}   & 1   & yes & no  & 500 & 0     & 16{,}000 & 5{,}106 & 21{,}606 & 261\\
+\code{clean\_balanced} & 31  & yes & no  & 500 & 1{,}254 & 2{,}688 & 5{,}106 & 9{,}548 & 428\\
+\code{clean}           & 250 & yes & no  & 500 & 1{,}464 & 512 & 5{,}106 & 7{,}582 & 1{,}739\\
+\code{oracle}          & 250 & no  & no  & 250 & 732 & 512 & 5{,}106 & 6{,}600 & 1{,}739\\
+\code{oracle\_fresh}   & 250 & no  & yes & 250 & 732 & 512 & 5{,}032 & 6{,}526 & 1{,}958\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading the table.}
+\begin{itemize}
+\item With $B=1$ the barrel is just 250 folded controlled clocks per register,
+  $250\times64=16{,}000$ Toffolis: exactly the per-clock bound. This preset
+  has the smallest width of all clean circuits (261 qubits) and the smallest
+  depth$\times$width among the repository's circuits.
+\item With $B=31$ the 250 rounds form eight blocks of 31 and one of 2. Each
+  block of 31 needs a 5-bit count (26 carries per register) and five
+  controlled powers per register. Toffolis drop to 9{,}548 for 167 extra
+  qubits.
+\item With $B=250$ there is a single 8-bit count. The barrel needs only
+  $8\times64=512$ Toffolis, and the clean version has the lowest Toffoli count
+  and depth of all clean circuits (7{,}582 and 7{,}484), at 1{,}739 qubits.
+\item The oracle-only presets halve the clock and tree Toffolis.
+  \code{oracle\_fresh} also removes the erasure from the keystream rounds and
+  has the lowest T-depth (1{,}572) and depth (4{,}911) of the repository's
+  circuits.
+\end{itemize}
+
+\noindent Widths follow from the qubit list: $81+64+4+74$ (registers, key,
+history, output) $+\,31$ (fan-out) $+\,3$ (keystream clock bits) $=257$,
+plus $3B$ recorded clock bits and the carries of one block. For example
+$257+3+1=261$ when $B=1$, where a placeholder carry register of one qubit is
+allocated.

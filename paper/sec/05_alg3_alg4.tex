@@ -1,0 +1,111 @@
+\section{Algorithm 3: Free Shifts by Relabelling Qubits}\label{sec:alg3}
+
+\paragraph{Problem.} The baseline spends 10{,}112 SWAPs (30{,}336 CNOTs) on
+regular shifts that only move data from one qubit to the next.
+
+\paragraph{Idea.} A regular shift moves \emph{every} bit up by one place. We do
+not need to move the bits; we can move the \emph{labels}. Keep, for each
+register, a classical counter $\mathit{off}$ (the offset), and say that
+logical bit $j$ lives in physical qubit
+\[
+q(j) = R\bigl[(j-\mathit{off}) \bmod L\bigr].
+\]
+A regular shift is then: apply the three tap CNOTs into the qubit that is
+currently logical bit $L-1$ (this turns it into the feedback), and increase
+$\mathit{off}$ by one. The qubit that held the feedback is now called
+``bit 0'', and every other qubit's label has gone up by one. That is exactly a
+shift, done with \textbf{zero} gates (Figure~\ref{fig:ring}). The offset is
+ordinary bookkeeping in the program that \emph{generates} the circuit; it
+never appears in the circuit.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small}]
+\foreach \sx/\o in {0/0, 6/1}{
+  \begin{scope}[xshift=\sx cm]
+  \foreach \i/\lab in {0/A,1/B,2/C,3/D,4/E}{
+    \node[draw, circle, minimum size=0.6cm, inner sep=1pt] at ({90-72*\i}:1.1) {\lab};
+    \pgfmathtruncatemacro{\b}{mod(\i+\o,5)}
+    \node[font=\scriptsize, blue!60!black] at ({90-72*\i}:1.95) {bit \b};
+  }
+  \node[font=\scriptsize] at (0,0) {physical};
+  \node at (0,-2.4) {$\mathit{off}=\o$};
+  \end{scope}
+}
+\draw[-{Stealth}, thick] (2.4,0) -- node[above]{shift} node[below, font=\scriptsize]{$\mathit{off}{+}{+}$} (3.6,0);
+\end{tikzpicture}
+\caption{Relabelling instead of swapping. The qubits (circles) stay where they
+are; only the labels (blue) move one step around the ring. Qubit E, which
+held the old top bit and was turned into the feedback by the tap CNOTs, is now
+called bit 0. This is a ring buffer: the circuit has no gates for the shift.}
+\label{fig:ring}
+\end{figure}
+
+\paragraph{Why controlled shifts cannot be relabelled.} For R1--R3 the
+decision ``shift or not'' depends on a qubit that may be in superposition
+(different keys want different answers). The program that writes the circuit
+cannot know which label to use, so the data really must move. Algorithm~3
+therefore keeps the Fredkin chain for controlled clocks, with the offset left
+unchanged. This is correct because rotating the physical qubits by one
+position rotates the logical bits by one position, whatever the offset is.
+
+\begin{algorithm}[t]
+\caption{Relabelled clocks}\label{alg:3}
+\Fn{\F{$R$}}{
+  \lFor{$i\in T$}{CNOT$(q(i)\to q(L-1))$}
+  $\mathit{off}\leftarrow\mathit{off}+1 \bmod L$\tcp*[f]{no gates}\;
+}
+\Fn{\CF{$R,\mathit{ctl}$}}{
+  \lFor{$i\in T$}{Toffoli$(q(i),\mathit{ctl}\to q(L-1))$}
+  \lFor{$i=L-1$ \KwTo $1$}{Fredkin$(\mathit{ctl};R[i],R[i-1])$\tcp*[f]{physical, offset frozen}}
+}
+Clock control, output and assembly as in Algorithms~\ref{alg:1}--\ref{alg:2},
+with every register access $R[j]$ replaced by $q(j)$.
+\end{algorithm}
+
+\paragraph{Cost.} All 10{,}112 SWAPs disappear. The Toffoli count is unchanged
+(25{,}956), the Clifford count drops from 286{,}349 to 256{,}013, and the
+full depth from 111{,}306 to 96{,}110 ($-13.7\%$). The T-depth moves from
+40{,}176 to 40{,}184. This change of $+8$ is a scheduling side effect: gates
+now land in slightly different time slots. It is not a real cost.
+
+\section{Algorithm 4: Letting $\ENCd$ Clean Up}\label{sec:alg4}
+
+\paragraph{Problem.} In every round the baseline uncomputes its scratch qubits
+(\code{mj}, \code{ck}, \code{me}, \code{ot}) so they can be reused. That
+uncomputation costs 3 Toffolis per round for the clock control and 9 per
+output bit.
+
+\paragraph{Idea.} Inside the Grover oracle, $\ENCd$ will run the whole
+computation backwards anyway (Section~\ref{sec:grover}). That clears every
+scratch qubit. So we can skip the internal uncomputation, as long as every
+round uses \emph{fresh} scratch qubits. Reusing a dirty qubit would mix two
+rounds' values. This idea is used by Anand, Nandi and Isobe for the cipher
+Atom~\cite{ani24}.
+
+\begin{algorithm}[t]
+\caption{Oracle-only ENC without internal uncomputation}\label{alg:4}
+\For{$t=1$ \KwTo $324$}{
+  take 4 fresh qubits $\mathit{mj},\mathit{ck}_{1..3}$; \CC{}\tcp*[f]{never uncomputed}\;
+  \CF{R1,$\mathit{ck}_1$}; \CF{R2,$\mathit{ck}_2$}; \CF{R3,$\mathit{ck}_3$}\;
+  \If{$t>250$}{take 4 fresh qubits $\mathit{me}_{1..3},\mathit{ot}$; compute
+  $\mathit{ot}$ as in \Y{}; CNOT$(\mathit{ot}\to y_{t-251})$\tcp*[f]{no uncompute}}
+  \F{R4}
+}
+\end{algorithm}
+
+\paragraph{Cost.} The circuit saves $324\times3=972$ Toffolis of clock-control
+uncomputation and $74\times9=666$ of output uncomputation, leaving
+$25{,}956-1{,}638=24{,}318$ Toffolis. Depth drops to 76{,}379 and T-depth to
+31{,}128, because consecutive rounds no longer wait for each other's
+clean-up. The price is $4\times324+4\times74=1{,}592$ ancillas (width
+1{,}815 instead of 231). The depth$\times$width product therefore becomes
+\emph{6.2 times worse} (138.6 million versus 22.2 million).
+
+\begin{plain}
+Algorithm~4 is the first ``messy scrap paper'' circuit. It computes the
+correct keystream, but it leaves about 1{,}600 dirty qubits behind. That is
+fine inside the oracle, where $\ENCd$ cleans them, and wrong anywhere else.
+Whether it is a good trade depends on the metric: fewer gates and less depth,
+but many more qubits.
+\end{plain}

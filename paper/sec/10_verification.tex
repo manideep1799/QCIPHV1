@@ -1,0 +1,70 @@
+\section{How Correctness Was Checked}\label{sec:verification}
+
+A resource estimate is only meaningful if the circuit really computes the
+cipher. Because all our circuits are permutations of bit strings
+(Section~\ref{sec:background}), they can be checked by feeding in ordinary
+bit strings (basis states) and reading the output. A full key search is not
+needed.
+
+\paragraph{The classical reference.} \code{classical\_ref/a5\_gmr1} is a
+plain Python implementation of A5-GMR-1, written from the Osmocom description
+of the reverse-engineered algorithm~\cite{osmogmr,driessen12}. It is
+structured independently of the circuits (classes for registers, clocking,
+output and initialisation).
+
+\begin{caution}[Important limitation]
+\textbf{No external test vector was available} for the reference
+implementation. Its own test file says so, and it contains only a regression
+test. Agreement between the circuits and the reference therefore shows that the
+circuits implement \emph{the reference}. Whether the reference matches the
+deployed GMR-1 cipher bit for bit has not been checked against an
+independent source, such as the \code{osmo-gmr} C code~\cite{osmogmr}. This
+should be done before the cost figures are quoted as figures ``for
+A5-GMR-1''. The cost figures themselves do not depend on it: any equivalent
+ordering of the same operations has the same gate counts.
+\end{caution}
+
+\paragraph{What is checked.} \code{qgmr1\_code/run\_all.py} runs ten test
+sections. Their key checks are:
+\begin{enumerate}
+\item \textbf{Building blocks} against the reference: unconditional and
+  controlled register clocks on random states, for both control values;
+  majority and equality primitives exhaustively; the output block over many
+  register contents; single and chained full clock cycles.
+\item \textbf{Full cipher}: initialisation and 74 keystream bits at real
+  size, compared with the reference for sampled key/frame pairs, and the
+  encrypt/decrypt API.
+\item \textbf{Algorithms 4--7}: the keystream equals Algorithm~3's and the
+  reference's for every preset on a set of key/frame pairs (two fixed, three
+  random). The clean circuits return every scratch qubit to 0. Every tagged
+  Gidney AND pair satisfies the three validity conditions: target 0 at
+  compute, controls unchanged, and the target holding exactly the AND at
+  erase. Every ``open'' AND writes into a 0 target.
+\item \textbf{Linear-algebra components}: the barrel built from the
+  controlled powers $M_j^{2^w}$ is compared with plain repeated clocking for
+  every count $0,\dots,255$ (on a random state per count), and each power is
+  checked to use exactly $L$ Toffolis. The round-based adder tree is tested
+  exhaustively for up to 10 inputs, and on the all-0, all-1 and 100 random
+  patterns for 11--32 and 250 inputs. Every CNOT or transvection synthesis is
+  multiplied back out before use.
+\end{enumerate}
+Circuits are simulated with Qiskit Aer's matrix-product-state simulator on
+basis states, or with a direct bit-level simulation of the gate list. The
+experiment circuits of Section~\ref{sec:further} were checked the same way on
+10 key/frame pairs each.
+
+\begin{plain}
+\emph{Is this a proof that the circuits are right for all $2^{64}$ keys?} No:
+it is a sample. The circuits are \emph{data-independent}, though: exactly the
+same gates are applied for every key, and every component was also tested on
+its own, several of them exhaustively. A wrong gate would almost certainly
+change the keystream for random keys. Even so, ``tested on samples'' is the
+honest description, and it is how we describe it.
+\end{plain}
+
+\paragraph{Cost figures.} All counts in Section~\ref{sec:results} are taken
+from the generated circuits themselves, not from formulas.
+\code{resources.py} expands each circuit into NOT/CNOT/Toffoli and schedules
+it as described in Section~\ref{sec:cost}. The hand calculations in the text
+(for example $250\cdot76+74\cdot94$) were used only as cross-checks, and they
+agree with the measured counts.

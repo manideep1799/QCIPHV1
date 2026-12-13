@@ -1,0 +1,110 @@
+\section{How Few Toffolis Are Possible? A Lower Bound}\label{sec:bound}
+
+Algorithms~1--6 all need Toffolis to perform \emph{controlled} linear maps:
+controlled shifts, controlled clocks, and controlled matrix powers. Before
+improving them further, we ask how many Toffolis such a map needs \emph{at
+least}. The answer is a clean formula.
+
+\begin{theorem}\label{thm:lb}
+Let $A$ be an invertible $n\times n$ matrix over $\GF$. Let $C$ be any circuit
+of NOT, CNOT and Toffoli gates acting on a control wire $z$, data wires
+$x_1,\dots,x_n$ and any number of ancilla wires that start in fixed constant
+values. Suppose that for all inputs $z\in\{0,1\}$ and $x\in\GF^n$, the data
+wires end up holding $A^{z}x$ (that is, $x$ if $z=0$ and $Ax$ if $z=1$).
+Then $C$ contains at least $\rank(A\xor I)$ Toffoli gates. This holds
+whatever the ancillas and the control wire hold at the end.
+\end{theorem}
+
+\begin{proof}
+Regard the value on each wire, at each moment, as a Boolean function of the
+inputs $(z,x)$. Every Boolean function has a unique representation as a
+polynomial over $\GF$ in which no variable is squared (its \emph{algebraic
+normal form}). Let $\mathcal{A}$ be the space of \emph{affine} functions,
+those of degree at most 1. Number the Toffolis $1,2,\dots,t$ in circuit order,
+and let $p_i$ be the product of the two control values of Toffoli~$i$ at the
+moment it acts. Let $V_i=\mathcal{A}+\mathrm{span}\{p_1,\dots,p_i\}$.
+
+\emph{Claim: after Toffoli $i$ and before Toffoli $i+1$, every wire lies in
+$V_i$.} At the start, inputs and constants are affine. A NOT adds the constant
+1, and a CNOT adds one wire to another. Both keep every wire inside the vector
+space $V_i$. Toffoli $i$ adds $p_i\in V_i$ to its target. This proves the
+claim.
+
+At the end, data wire $j$ holds
+$f_j(z,x)=x_j\xor z\cdot\bigl(r_j\cdot x\bigr)$, where $r_j$ is row $j$ of
+$A\xor I$ (because $A^{z}x=x\xor z(A\xor I)x$). For a vector
+$\lambda\in\GF^n$,
+\[
+\textstyle\bigoplus_j\lambda_jf_j \;=\; \lambda\cdot x \;\xor\;
+z\cdot\bigl((\lambda^{\mathsf T}(A\xor I))\cdot x\bigr).
+\]
+If $u=\lambda^{\mathsf T}(A\xor I)\neq0$, the second term is a non-empty sum
+of distinct degree-2 monomials $zx_i$. By uniqueness of the algebraic normal
+form it is not affine. So $\bigoplus_j\lambda_jf_j\in\mathcal{A}$ exactly
+when $\lambda^{\mathsf T}(A\xor I)=0$. Hence the images of $f_1,\dots,f_n$ in
+the quotient space (Boolean functions)$/\mathcal{A}$ span a space of
+dimension $n-\dim\{\lambda:\lambda^{\mathsf T}(A\xor I)=0\}=\rank(A\xor I)$.
+They all lie in $V_t/\mathcal{A}$, whose dimension is at most $t$. Therefore
+$t\ge\rank(A\xor I)$.
+\end{proof}
+
+\begin{plain}
+NOT and CNOT can only ever produce XORs of input bits, which are ``linear''
+functions. A controlled map has to produce terms like $z\cdot x_i$, which are
+not linear. Each Toffoli brings in at most one new non-linear ingredient, and
+the outputs of a controlled map need $\rank(A\xor I)$ different
+ingredients. So at least that many Toffolis are needed, whatever else the
+circuit does.
+\end{plain}
+
+\subsection{What the bound says about A5-GMR-1}
+
+\begin{corollary}[Controlled shift]\label{cor:shift}
+A controlled rotation of $L$ qubits by one position needs at least $L-1$
+Toffolis. The Fredkin chain and the two reversals of Algorithm~5 ($L-1$
+Fredkins) are therefore optimal for the shift alone.
+\end{corollary}
+\begin{proof}
+For the rotation matrix $P$, $(P\xor I)v=0$ means $v$ is unchanged by
+rotation. Only the all-0 and all-1 vectors are, so $\ker(P\xor I)$ has
+dimension 1 and $\rank(P\xor I)=L-1$.
+\end{proof}
+
+\begin{corollary}[Controlled clock]\label{cor:clock}
+For each register R1--R3, a controlled clock needs at least $L$ Toffolis, and
+so does a controlled $M^{2^w}$ for every $w\ge0$.
+\end{corollary}
+\begin{proof}
+$(M\xor I)s=0$ means $s$ is a fixed point of one clock. A shift copies
+$s_{i-1}$ into $s_i$, so a fixed point has all bits equal: $s=0\cdots0$ or
+$s=1\cdots1$. In the all-ones state the feedback is the XOR of four ones (each
+register has four taps), which is 0, so the state changes. The kernel is
+therefore $\{0\}$, $M\xor I$ is invertible, and $\rank(M\xor I)=L$. For powers,
+note that over $\GF$ we have $(M\xor I)^2=M^2\xor I$ (the cross terms $2M$
+vanish), so $M^{2^w}\xor I=(M\xor I)^{2^w}$, which is again invertible. The
+same holds in the physical qubit order, because relabelling qubits does not
+change the rank.
+\end{proof}
+
+We also checked Corollary~\ref{cor:clock} numerically: $\rank(M_j^{2^w}\xor I)$
+equals 19, 22, 23 for R1, R2, R3 for every $w=0,\dots,7$.
+
+\paragraph{Consequences.}
+\begin{itemize}
+\item The baseline's controlled clock uses $L+2$ Toffolis (3 for the taps, $L-1$
+  for the shift), so it is 2 above the bound. Section~\ref{sec:alg7} closes
+  this gap.
+\item A full barrel (8 controlled powers per register) needs at least
+  $8\times(19+22+23)=512$ Toffolis. Algorithm~6 uses 3{,}281;
+  Algorithm~7 uses exactly 512.
+\end{itemize}
+
+\begin{caution}[What the bound does \emph{not} say]
+The theorem is about one controlled linear map on its own. It is not a lower
+bound for the whole cipher. Doing the 750 mixing clocks one at a time would
+need at least $250\times(19+22+23)=16{,}000$ Toffolis. Algorithm~6 avoids
+that by \emph{restructuring} the computation (count first, then jump), which
+the theorem does not forbid. The theorem also counts Toffolis in the
+NOT/CNOT/Toffoli model only. It says nothing about circuits that use other
+gates or mid-circuit measurements.
+\end{caution}

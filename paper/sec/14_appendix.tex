@@ -1,0 +1,182 @@
+\section{Glossary}\label{app:glossary}
+
+\begin{description}
+\item[Ancilla] A helper qubit that starts at $|0\rangle$ and holds
+  intermediate results (Section~\ref{sec:ancilla}).
+\item[Barrel] Applying $M^{n}$ as a product of controlled powers $M^{2^w}$,
+  one for each bit $w$ of $n$ (Section~\ref{sec:alg6}).
+\item[Carry-save adder tree] A way of adding many bits with full and half
+  adders, each producing a sum bit and a carry bit (Section~\ref{sec:alg6}).
+\item[Clean circuit] A circuit that returns all its scratch qubits to
+  $|0\rangle$; it works as a stand-alone keystream generator.
+\item[Clock (of a register)] One step of an LFSR: compute the feedback and
+  shift (Section~\ref{sec:lfsr}).
+\item[Clock control] The rule that decides which of R1--R3 move in a round
+  (Section~\ref{sec:clockctl}).
+\item[Controlled operation] An operation applied only if a control qubit is 1.
+\item[Depth] The number of time steps a circuit needs when gates on disjoint
+  qubits run in parallel (Section~\ref{sec:cost}).
+\item[$DW$] Depth $\times$ width, a measure of total space-time cost.
+\item[$\ENC$, $\ENCd$] The cipher circuit, and the same circuit run backwards.
+\item[Fan-out] Copying a control bit into several qubits so that several
+  gates can use it at once (Section~\ref{sec:fan}).
+\item[Fredkin] Controlled SWAP; one Toffoli plus two CNOTs.
+\item[Garbage] Leftover values in ancillas after a computation.
+\item[$\GF$] Arithmetic with bits where $1+1=0$; addition is XOR.
+\item[Gidney AND] A Toffoli into a $|0\rangle$ target that can later be
+  erased without T gates, using a measurement~\cite{gidney18}.
+\item[Grover iteration] One oracle call plus one diffusion step
+  (Section~\ref{sec:grover}).
+\item[LFSR] Linear feedback shift register (Section~\ref{sec:lfsr}).
+\item[\textsc{maxdepth}] NIST's limit on the depth of a quantum computation.
+\item[Oracle-only circuit] A circuit that leaves scratch qubits dirty and is
+  only valid inside $\ENC$--compare--$\ENCd$.
+\item[Rank] The number of linearly independent rows of a matrix.
+\item[Relabelling] Renaming which qubit is ``bit $j$'' instead of moving data
+  (Section~\ref{sec:alg3}).
+\item[T gate, T-count, T-depth] The expensive gate of fault-tolerant quantum
+  computing; how many there are; how many layers of them there are.
+\item[Toffoli] Doubly controlled NOT; computes an AND into a target.
+\item[Transvection] A linear map $v\mapsto v\xor(w\cdot v)y$ with $w\cdot y=0$
+  (Section~\ref{sec:alg7}).
+\item[Uncomputation] Running gates backwards to return ancillas to
+  $|0\rangle$.
+\item[Width] The number of qubits of a circuit.
+\end{description}
+
+\section{Worked Example}\label{app:example}
+
+Key $K=\texttt{0123456789ABCDEF}$, frame number $\mathit{fn}=42$
+($=101010_2$). All register contents are written with bit 0 first.
+
+\paragraph{Reorganisation.} Swapping byte pairs gives
+\texttt{23 01 67 45 AB 89 EF CD}. Frame bits 0--3 ($1010_2=\texttt{A}$) go
+into the high nibble of byte 6: $\texttt{EF}\xor\texttt{A0}=\texttt{4F}$.
+Frame bits 4--5 ($10_2$) go into the top two bits of byte 3:
+$\texttt{45}\xor\texttt{80}=\texttt{C5}$. The other frame bits are 0. The
+loading bits are \texttt{23 01 67 C5 AB 89 4F CD}.
+
+\paragraph{After the 64 loading rounds and the forced bits.}
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & after loading & after forcing bit 0 to 1\\
+\midrule
+R1 & \texttt{0111100100000111111} & \texttt{1111100100000111111}\\
+R2 & \texttt{0000011101000111011011} & \texttt{1000011101000111011011}\\
+R3 & \texttt{00000101010001010111011} & \texttt{10000101010001010111011}\\
+R4 & \texttt{00111101111001100} & \texttt{10111101111001100}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The history qubits \code{hs} receive the old bits 0, here $(0,0,0,0)$.
+
+\paragraph{First mixing round.} R4's bits 15, 6, 1 are $(0,0,0)$, so $m=0$
+and $\mathit{ck}=(1,1,1)$: all of R1--R3 move. For R1 the feedback is
+$s_{13}\xor s_{16}\xor s_{17}\xor s_{18}=1\xor1\xor1\xor1=0$, and R1 becomes
+\texttt{0111110010000011111}.
+
+\paragraph{After 250 mixing rounds.} R1, R2, R3 have moved 187, 196 and 189
+times. Algorithm~6 would compute exactly these numbers in its adder trees
+($n_1=187=10111011_2$, so the barrel of R1 applies $M_1^{1}$, $M_1^{2}$,
+$M_1^{8}$, $M_1^{16}$, $M_1^{32}$ and $M_1^{128}$). The state is
+\begin{center}\small
+R1 \texttt{1001110101010111011}\quad R2 \texttt{0100110000100100100111}\\
+R3 \texttt{01010111111100000101000}\quad R4 \texttt{00111000010110000}
+\end{center}
+
+\paragraph{First keystream rounds.} In round 0, R4's control bits are
+$(0,0,0)$, so all three registers move. The three output terms
+$\MAJ_j\xor x_j$ are $(1,0,1)$, so $y_0=1\xor0\xor1=0$. In round 1 the
+control bits are again $(0,0,0)$, the terms are $(0,1,1)$ and $y_1=0$. In
+round 2 the control bits are $(0,1,1)$, so $m=1$, R1 stays and R2, R3 move;
+the terms are $(0,0,1)$ and $y_2=1$. The full 74-bit keystream is given in
+Example~\ref{ex:real}. All seven circuits reproduce it.
+
+\section{Reproducing the Results}\label{app:repro}
+
+\paragraph{Software.} Python~3 with Qiskit~2.6 and Qiskit Aer~0.18 (see
+\code{requirements.txt}).
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Command & Purpose\\
+\midrule
+\multicolumn{2}{@{}l}{\emph{from the repository root}}\\
+\code{pip install -r requirements.txt} & install dependencies\\
+\code{python -m pytest classical\_ref/a5\_gmr1/tests} & classical reference\\
+\multicolumn{2}{@{}l}{\emph{from} \code{qgmr1\_code/}}\\
+\code{python3 run\_all.py} & all ten test sections\\
+\code{python3 resources.py} & all cost tables\\
+\multicolumn{2}{@{}l}{\emph{from} \code{qgmr1\_code/verification/}}\\
+\code{python3 test\_algorithms\_5\_6.py} & Algorithms~5 and~6\\
+\code{python3 test\_algorithms\_4\_7.py} & Algorithms~4 and~7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{File map.}
+\begin{center}\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+File (in \code{qgmr1\_code/}) & Content\\
+\midrule
+\code{algorithm1\_a5gmr1.py} & Algorithm~1: registers and building blocks\\
+\code{algorithm2\_a5gmr1.py} & Algorithm~2: assembly of the baseline\\
+\code{algorithm3\_a5gmr1\_opt.py} & Algorithm~3: relabelled shifts\\
+\code{algorithm4\_a5gmr1\_dagger.py} & Algorithm~4: no internal uncomputation\\
+\code{algorithm5\_a5gmr1\_par.py} & Algorithm~5: reversals, fan-out, majority\\
+\code{algorithm6\_a5gmr1\_batch.py} & Algorithm~6: record, count, barrel\\
+\code{algorithm7\_a5gmr1\_min.py} & Algorithm~7: Toffoli-minimal, chunked, presets\\
+\code{gf2\_synth.py} & $\GF$ matrices, Gauss--Jordan synthesis, adder plan\\
+\code{gf2\_transvect.py} & transvection decomposition, controlled linear maps\\
+\code{resources.py} & cost model and all tables\\
+\code{run\_all.py}, \code{verification/} & tests\\
+\code{../classical\_ref/a5\_gmr1/} & classical reference implementation\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Note on \code{resources.py}.} Its \textsc{maxdepth} table is
+printed from Algorithm~4's oracle row (it calls \code{table4(orc[2])}).
+Table~\ref{tab:maxdepth} in this paper was computed separately for every
+circuit with the same formula.
+
+\section{Items for the Reviewer to Verify}\label{app:verify}
+
+This list collects everything in the paper that rests on an assumption, an
+unchecked source, or a sample rather than a proof.
+\begin{enumerate}
+\item \textbf{Cipher specification.} The classical reference has no external
+  test vector. Compare its keystream with \code{osmo-gmr} for a few key/frame
+  pairs, including the byte-pair swap, the frame-number mapping, the order
+  ``clock, then XOR key bit'' in loading, and the forced bit~0.
+\item \textbf{Dead key bit.} Proposition~\ref{prop:dead} is proven for the
+  cipher as implemented. Check (a) that it holds for the real cipher (item 1),
+  and (b) whether Bhartia and Simpson~\cite{bhartia16} already state it.
+\item \textbf{Cost-model constants.} Toffoli $=$ 7 T $+$ 8 Clifford, T-depth 4,
+  depth 8, and the comparator T-count $32(k+10)-84$ are taken as used
+  in~\cite{anand21} (via \code{resources.py}). Check them against the paper.
+\item \textbf{Measured convention.} T-depth 1 for a Gidney AND and for a
+  Jones Toffoli, and one measurement per Gidney erase, are assumptions not
+  confirmed from the texts of~\cite{gidney18,jones13}. Clifford counts in
+  that convention are carried over and only indicative.
+\item \textbf{Oracle and diffusion.} The comparator and $\ENCd$ are costed by
+  formula, not built; the diffusion operator is not counted.
+\item \textbf{Sampled equivalence.} Circuits were tested on a small number of
+  key/frame pairs (Section~\ref{sec:verification}), not proven equivalent for
+  all keys.
+\item \textbf{Multiplicative complexity.} The statement that $n-H(n)$ AND
+  gates are necessary for a Hamming weight is attributed to~\cite{boyar08};
+  check the exact theorem.
+\item \textbf{Citation details.} Page numbers and volume of~\cite{ani24}; the
+  venue name of~\cite{bhartia16} (ACSW/AISC 2016). The repository's README
+  attributes the ``Initialisation flaws'' paper to Driessen, but its authors
+  are Bhartia and Simpson.
+\item \textbf{Preliminary results.} Section~\ref{sec:further} comes from code
+  outside the repository, tested on 10 key/frame pairs per circuit.
+\item \textbf{Small inefficiency.} Fan-out could use the control plus
+  $\lfloor L/2\rfloor-1$ copies (3 qubits fewer); not applied.
+\item \textbf{Independent review.} The implementation and the analysis have
+  not yet been reviewed by a second person.
+\end{enumerate}

@@ -1,0 +1,155 @@
+\section{Algorithm 6: Count the Clocks, Then Jump}\label{sec:alg6}
+
+\paragraph{Problem.} In Algorithm~5 the 250 mixing rounds still perform
+$3\times250=750$ controlled clocks. That is 18{,}000 of the 23{,}772 Toffolis
+(76\%).
+
+\subsection{The key observation}
+
+During \emph{mixing}, three facts hold:
+\begin{enumerate}
+\item no output bit is computed, so nobody looks at R1--R3 in between;
+\item register $R_j$ is changed and read only by its own controlled clock;
+\item the clock bits come from R4 alone, and R4 is clocked regularly and
+  never looks at R1--R3.
+\end{enumerate}
+Each round therefore does one of two things to $R_j$: one LFSR step ($M_j$) or
+nothing ($I$). Write $\mathit{ck}_j(t)$ for the clock bit of round $t$. By
+Section~\ref{sec:lfsr}, $R_j$ after mixing is
+\[
+M_j^{\mathit{ck}_j(250)}\cdots M_j^{\mathit{ck}_j(2)}M_j^{\mathit{ck}_j(1)}\,s_j
+\;=\; M_j^{\,n_j}\,s_j,
+\qquad n_j=\sum_{t=1}^{250}\mathit{ck}_j(t),
+\]
+because powers of the same matrix commute. \textbf{Only the number of clocks
+matters, not when they happened.} The same is false in the keystream phase,
+because there the output reads R1--R3 after every round.
+
+\begin{example}[The matrix of a step]
+For the toy register of Example~\ref{ex:lfsr} ($L=5$, taps $\{2,4\}$) one
+clock is $s\mapsto Ms$ with
+\[
+M=\begin{pmatrix}0&0&1&0&1\\1&0&0&0&0\\0&1&0&0&0\\0&0&1&0&0\\0&0&0&1&0\end{pmatrix}
+\quad\text{(arithmetic mod 2).}
+\]
+Row 0 computes the feedback $s_2\xor s_4$; row $i\ge1$ copies $s_{i-1}$.
+Applied to $(1,0,1,1,0)^{\mathsf T}$ it gives $(1,1,0,1,1)^{\mathsf T}$, as in
+Example~\ref{ex:lfsr}. The matrix $M^{n}$ performs $n$ steps at once, and it
+can be computed in advance by ordinary computer arithmetic. (In the circuit we
+use the matrix in the \emph{physical} qubit order, which includes the frozen
+offset of Algorithm~3.)
+\end{example}
+
+\begin{plain}
+Picture someone who climbs a staircase and, at each of 250 ticks, is told
+``step'' or ``stay''. Where they end up depends only on how many times they
+heard ``step''. So we first count the ``step''s, and then climb that many stairs
+using jumps of 1, 2, 4, \dots, 128 stairs: one jump for each 1 in the binary
+representation of the count.
+\end{plain}
+
+\subsection{The three stages}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners, align=center, font=\small, fill=gray!8, minimum height=1.2cm, text width=3.1cm},
+  >=Stealth]
+\node[st] (a) at (0,0) {\textbf{1. Record}\\ run R4 for 250 steps;\\ write $\mathit{ck}_j(t)$ into\\ $3\times250$ fresh qubits};
+\node[st] (b) at (4.0,0) {\textbf{2. Count}\\ carry-save adder tree:\\ $250$ bits $\to$ 8-bit\\ number $n_j$};
+\node[st] (c) at (8.0,0) {\textbf{3. Jump}\\ for $w=0..7$:\\ if bit $w$ of $n_j$ is 1,\\ apply $M_j^{2^w}$};
+\draw[->, thick] (a) -- (b);
+\draw[->, thick] (b) -- (c);
+\end{tikzpicture}
+\caption{Algorithm~6 replaces the 750 controlled clocks of the mixing phase by
+recording, counting and jumping. Stages 2 and 3 are done separately for each of
+R1, R2, R3.}
+\label{fig:alg6}
+\end{figure}
+
+\paragraph{Stage 1: record.} For each mixing round, compute the three clock
+bits into three fresh qubits. As in Algorithm~5 this is a one-Toffoli
+majority into \code{mj}, the CNOT/NOT gates of the clock control, and the
+uncomputation of \code{mj}. Then clock R4 (free, by relabelling). This needs
+750 qubits and $250\times2=500$ Toffolis. R1--R3 are not touched at all.
+
+\paragraph{Stage 2: count.} The 250 recorded bits of a register are added
+into an 8-bit binary number $n_j$ (at most 250, which fits in 8 bits). The
+adder is a \emph{carry-save tree}. A \emph{full adder} takes three bits of
+the same weight $2^{w}$ and produces their sum bit (weight $2^w$) and a carry
+(weight $2^{w+1}$). A \emph{half adder} does the same for two bits. Full
+adders are applied while some weight has three or more bits, then half adders
+until every weight has a single bit. Both adders use exactly \emph{one}
+Toffoli. The carry of a full adder is $\MAJ(a,b,c)$ (Lemma~\ref{lem:maj}),
+computed into a fresh qubit, and the sum $a\xor b\xor c$ is formed in place
+with CNOTs. For $n$ input bits the tree uses $n-H(n)$ adders, where $H(n)$ is
+the number of ones in the binary representation of $n$. For $n=250$
+($11111010_2$) that is $244$ Toffolis and 244 carry qubits per register. This
+is the minimum number of AND gates for computing a Hamming weight (the
+\emph{multiplicative complexity})~\cite{boyar08}.
+
+\paragraph{Stage 3: jump (the barrel).} Write
+$n_j=\sum_{w=0}^{7}b_w2^w$. Then
+$M_j^{n_j}=\prod_{w}\bigl(M_j^{2^w}\bigr)^{b_w}$, so it suffices to apply
+$M_j^{2^w}$ \emph{controlled on} $b_w$ for $w=0,\dots,7$. These eight matrices
+are computed classically by repeated squaring.
+
+\subsection{Applying a matrix with gates}
+
+\paragraph{From matrix to CNOTs.} CNOT$(i\to j)$ replaces $x_j$ by
+$x_j\xor x_i$; in matrix terms, it adds row $i$ to row $j$. Gauss--Jordan
+elimination turns any invertible matrix over $\GF$ into the identity using
+only such row additions. Reading the list backwards gives a CNOT circuit that
+applies the matrix (\code{gf2\_synth.py}; every synthesised circuit is checked
+against the matrix before use). Gauss--Jordan is simple but not the shortest
+synthesis; better methods exist~\cite{pmh08}, and Algorithm~7 avoids the
+issue altogether.
+
+\paragraph{From CNOTs to a controlled map.} To apply the map only when a bit
+$b$ is 1, add $b$ as an extra control to every CNOT: each CNOT becomes a
+Toffoli. If $b=0$ nothing happens; if $b=1$ the CNOT circuit runs. The 24
+controlled powers ($3$ registers $\times$ 8 bits) need 3{,}281 Toffolis in
+total.
+
+\begin{algorithm}[t]
+\caption{Batched mixing (oracle-only)}\label{alg:6}
+key loading and forced bits as in Algorithm~\ref{alg:5}\;
+\For(\tcp*[f]{stage 1: record}){$t=1$ \KwTo $250$}{
+  maj$(s_{15},s_6,s_1\to\mathit{mj})$;\quad
+  \lFor{$j=1,2,3$}{NOT$(b_{j,t})$; CNOT$(s_{P_j}\to b_{j,t})$; CNOT$(\mathit{mj}\to b_{j,t})$}
+  unmaj$(s_{15},s_6,s_1\to\mathit{mj})$;\quad \F{R4}\tcp*[f]{free}
+}
+\For{$j=1,2,3$}{
+  $(n_{j,0},\dots,n_{j,7})\leftarrow$ carry-save sum of $b_{j,1..250}$\tcp*[f]{stage 2, carries stay dirty}\;
+  \For(\tcp*[f]{stage 3: barrel}){$w=0$ \KwTo $7$}{
+    \For{each CNOT$(u\to v)$ in the synthesis of $M_j^{2^w}$}{Toffoli$(n_{j,w},R_j[u]\to R_j[v])$}
+  }
+}
+74 keystream rounds exactly as in Algorithm~\ref{alg:5}\;
+\end{algorithm}
+
+\subsection{Cost}
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Part & Toffolis\\
+\midrule
+Stage 1 (clock bits, 250 rounds $\times$ 2) & 500\\
+Stage 2 (adder trees, $3\times244$) & 732\\
+Stage 3 (barrels, Gauss--Jordan) & 3{,}281\\
+Keystream ($74\times78$, as in Alg.~5) & 5{,}772\\
+\midrule
+Total & 10{,}285\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The Toffoli count is 2.5 times smaller than the baseline's
+(10{,}285 versus 25{,}956). The circuit is oracle-only: the 750 recorded
+clock bits and 732 carries are left dirty for $\ENCd$. Its width is
+$262+750+732=1{,}744$ qubits; T-depth is 9{,}164 and depth 23{,}579. The
+mixing phase is now cheap in gates, but the barrel's Gauss--Jordan circuits
+are long and sequential, and the many extra qubits make
+$DW=41.1$\,million, worse than Algorithm~5. Algorithm~7 fixes both
+problems.

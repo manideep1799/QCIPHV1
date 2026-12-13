@@ -1,0 +1,101 @@
+\section{Discussion and Conclusion}\label{sec:discussion}
+
+\subsection{Which circuit should one use?}
+
+No single circuit is best on every metric. The choice depends on what is
+scarce: gates, time (depth) or qubits.
+
+\begin{center}
+\begin{tabular}{@{}p{0.42\textwidth}p{0.52\textwidth}@{}}
+\toprule
+If the main constraint is \dots & use \dots\\
+\midrule
+total gates or T gates & \code{oracle\_fresh} (6{,}526 Toffolis); clean:
+\code{clean} (7{,}582)\\
+depth / a \textsc{maxdepth} limit & \code{oracle\_fresh} (depth 4{,}911);
+clean: \code{clean} (7{,}484)\\
+qubits & \code{clean\_narrow} (261 qubits, depth $\div5.5$)\\
+depth$\times$width & \code{clean\_narrow} (5.25\,M); preliminary E1
+(1.94\,M)\\
+a clean stand-alone keystream generator & any of Algorithms~1--3, 5 or the
+clean presets of Algorithm~7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{What made the difference}
+
+\begin{enumerate}
+\item \textbf{Irregular clocking is the cost driver.} In the baseline, 76\%
+  of all Toffolis are Fredkins that implement \emph{controlled} shifts. Every
+  effective optimisation either makes these shifts cheaper or avoids them.
+\item \textbf{Depth came from queues, not from gate counts.} Algorithm~5
+  barely changes the number of Toffolis, but it divides the T-depth by 4.4.
+  It does this by replacing a chain of dependent gates with two layers of
+  independent ones, and by copying a shared control qubit.
+\item \textbf{Structure beats local optimisation.} Each controlled clock in
+  Algorithm~7 meets a proven lower bound, so nothing more can be gained
+  locally. The large savings of Algorithms~6 and~7 come instead from noticing
+  that, during mixing, only the \emph{number} of clocks matters.
+\item \textbf{Clean versus oracle-only is a genuine trade-off.} Leaving
+  scratch for $\ENCd$ saves gates and depth but costs qubits. Chunked
+  batching (Algorithm~7) gives most of the gate savings while staying clean.
+\end{enumerate}
+
+\subsection{Limitations}
+
+We list the limitations we are aware of; Appendix~\ref{app:verify} turns them
+into a checklist.
+\begin{enumerate}
+\item \textbf{No external test vectors.} The circuits agree with our
+  classical reference, but the reference itself has not been compared with an
+  independent implementation such as \code{osmo-gmr}.
+\item \textbf{Sampled verification.} Equivalence with the reference is tested
+  on samples, not proven for all keys (Section~\ref{sec:verification}).
+\item \textbf{The oracle is costed, not built.} The repository builds $\ENC$
+  only. The comparator and $\ENCd$ are included through the formulas
+  of~\cite{anand21}, and the diffusion operator is not counted.
+\item \textbf{Idealised cost model.} We assume full parallelism and
+  all-to-all qubit connectivity, and we ignore error-correction overheads and
+  routing. These are the standard assumptions of this line of
+  work~\cite{anand21}, but real hardware will be slower.
+\item \textbf{Measured-T convention.} The T-depth figures of
+  Table~\ref{tab:measured} rest on assumptions (T-depth 1 per Gidney AND and
+  per Jones Toffoli) that we have not confirmed from the original papers.
+\item \textbf{A small known inefficiency.} The fan-out of Algorithm~5 makes
+  $\lfloor L/2\rfloor$ copies, while the original control qubit sits idle
+  during the reversal layers. Using the control itself plus
+  $\lfloor L/2\rfloor-1$ copies would save 3 qubits overall.
+\item \textbf{Scope of the lower bound.} Theorem~\ref{thm:lb} is about
+  individual controlled linear maps in the NOT/CNOT/Toffoli model. It does not
+  bound the cost of the whole cipher.
+\end{enumerate}
+
+\subsection{Future work}
+
+Natural next steps are:
+\begin{itemize}
+\item validate the reference against \code{osmo-gmr} test data;
+\item build the complete oracle and the Grover iteration in the code base;
+\item move the preliminary improvements of Section~\ref{sec:further} into the
+  repository with full tests;
+\item study whether the count-then-jump idea extends to other irregularly
+  clocked designs, such as the A5/2 family. There the mixing phase has the
+  same ``nobody reads the registers'' property.
+\end{itemize}
+
+\subsection{Conclusion}
+
+We built seven verified reversible circuits for A5-GMR-1 and costed a Grover
+key search on each of them in the framework of Anand et~al. The baseline
+needs 25{,}956 Toffolis at depth 111{,}306. By relabelling instead of
+swapping, shifting with two reversal layers, computing majorities with one
+Toffoli, counting clocks instead of performing them, and using Toffoli-minimal
+controlled linear maps, we reach 6{,}526 Toffolis at depth 4{,}911
+(oracle-only), or 7{,}582 Toffolis at depth 7{,}484 in a circuit that cleans
+up after itself. We proved that a controlled linear map $A$ needs at least
+$\rank(A\xor I)$ Toffolis, and every controlled register clock in our final
+circuit meets this bound exactly. The Grover figure of merit
+$G_{\mathrm{MD}}\times\textsc{maxdepth}$ improves from $2^{100.91}$ to
+$2^{94.56}$. With the dead key bit of Section~\ref{sec:dead} it improves by
+one more factor of two.

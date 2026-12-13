@@ -1,0 +1,204 @@
+\section{The Baseline Circuit (Algorithms 1 and 2)}\label{sec:baseline}
+
+Algorithm~1 provides the quantum building blocks: one register clock, one
+controlled register clock, the clock control, and the output bit.
+Algorithm~2 assembles them into the full cipher. Together they are a direct
+translation of the cipher into reversible gates, written in the style
+of~\cite{anand21}. Every later algorithm is measured against this
+baseline. The code is in \code{algorithm1\_a5gmr1.py} and
+\code{algorithm2\_a5gmr1.py}.
+
+\subsection{Qubit inventory}
+
+Table~\ref{tab:qubits} lists all 231 qubits. Only the 81 register qubits and
+the 64 key qubits carry the cipher's own data. The rest are the output and
+eight reusable scratch qubits, plus four ``history'' qubits explained in
+Section~\ref{sec:forced}.
+
+\begin{table}[t]
+\centering
+\caption{Qubits of the baseline circuit (Algorithms~1--3).}
+\label{tab:qubits}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Name & Role & Qubits & At the end\\
+\midrule
+\code{r1}--\code{r4} & registers & $19{+}22{+}23{+}17=81$ & final state\\
+\code{k} & key & 64 & key XOR frame bits\\
+\code{y} & keystream output & 74 & $y_0,\dots,y_{73}$\\
+\code{mj} & majority $m$ (clock control) & 1 & 0 (scratch)\\
+\code{ck} & clock bits $\mathit{ck}_1,\mathit{ck}_2,\mathit{ck}_3$ & 3 & 0 (scratch)\\
+\code{me} & output terms $\MAJ_j\xor x_j$ & 3 & 0 (scratch)\\
+\code{ot} & XOR of the three output terms & 1 & 0 (scratch)\\
+\code{hs} & history of forced bits & 4 & old bits 0\\
+\midrule
+\multicolumn{2}{@{}l}{Total} & 231 &\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Unconditional clock $f(R)$}\label{sec:f}
+
+A regular clock has to compute the feedback and shift. The trick is to compute
+the feedback \emph{inside the top qubit}. The top bit $s_{L-1}$ is a tap, and
+it is about to fall off the register anyway. So three CNOTs, from the other
+three taps into qubit $L-1$, turn it into
+$s_{L-1}\xor s_a\xor s_b\xor s_c=f$ without any ancilla. A chain of $L-1$
+SWAPs then moves this qubit to position 0 and every other qubit up by one
+(Figure~\ref{fig:f}). Cost: 3 CNOTs plus $L-1$ SWAPs ($=3(L-1)$ CNOTs).
+
+\begin{figure}[t]
+\centering
+\begin{quantikz}[row sep=0.32cm, column sep=0.5cm]
+\lstick{$s_0$} & & & & & & & \swap{1} & \rstick{$f$}\\
+\lstick{$s_1$} & & & & & & \swap{1} & \targX{} & \rstick{$s_0$}\\
+\lstick{$s_2$} & \ctrl{2} & & & & \swap{1} & \targX{} & & \rstick{$s_1$}\\
+\lstick{$s_3$} & & \ctrl{1} & & \swap{1} & \targX{} & & & \rstick{$s_2$}\\
+\lstick{$s_4$} & \targ{} & \targ{} & & \targX{} & & & & \rstick{$s_3$}
+\end{quantikz}
+\caption{$f(R)$ for a toy register with $L=5$ and taps $\{2,3,4\}$. The CNOTs
+turn the top qubit into the feedback $f=s_2\xor s_3\xor s_4$; the SWAP chain
+rotates it down to position 0 while everything else moves up.}
+\label{fig:f}
+\end{figure}
+
+\subsection{Controlled clock $\mathit{cf}(R,\mathit{ctl})$}\label{sec:cf}
+
+R1--R3 move only if their clock bit is 1. Since the clock bit is a qubit, the
+\emph{whole} clock must be controlled by it. The tap CNOTs become Toffolis
+with $\mathit{ctl}$ as the extra control, and the SWAPs become Fredkins
+(controlled SWAPs). When $\mathit{ctl}=0$ nothing happens; when
+$\mathit{ctl}=1$ it is exactly $f(R)$. Cost: 3 Toffolis plus $L-1$ Fredkins,
+i.e.\ $L+2$ Toffolis (21, 24, 25 for R1, R2, R3).
+
+\subsection{Clock control $c$ and its inverse}\label{sec:c}
+
+\begin{itemize}
+\item \textbf{Majority with three Toffolis:} since
+  $\MAJ(a,b,c)=ab\xor ac\xor bc$, three Toffolis into the qubit
+  \code{mj} (holding 0) give $m$.
+\item \textbf{Clock bits:} $\mathit{ck}_j=1\xor s_{P_j}\xor m$ is one NOT and
+  two CNOTs into a qubit holding 0 (the procedure \code{eq} in the code).
+\end{itemize}
+After R1--R3 have been clocked, $\mathit{unc}$ runs these gates in reverse
+order and returns \code{mj} and \code{ck} to 0, ready for the next round.
+Uncomputing is safe because the clock control reads only R4, and R4 has not
+changed in the meantime.
+
+\subsection{Output bit $y$}\label{sec:yt}
+
+For each $j$, three Toffolis compute $\MAJ_j$ into \code{me}$[j]$ and a CNOT
+adds $x_j$. Three CNOTs XOR the three terms into \code{ot}, and one CNOT
+copies \code{ot} into the output qubit $y_t$. Then everything except $y_t$ is
+uncomputed. This is a textbook compute--copy--uncompute (18 Toffolis per
+output bit, half of them for uncomputation).
+
+\subsection{Forced bits without erasing}\label{sec:forced}
+
+``Set bit 0 to 1'' destroys information, so it is not reversible. The circuit
+moves the old value aside instead. CNOT(bit$_0\to$\code{hs}) copies it into a
+fresh history qubit, CNOT(\code{hs}$\to$bit$_0$) clears bit 0, and a NOT sets
+it to 1. The four history qubits keep the old values to the end. They are the
+only key-dependent ``leftovers'' of a clean circuit besides the registers and
+the output. (Inside the oracle, $\ENCd$ resets them too.)
+
+\begin{algorithm}[tbp]
+\caption{Building blocks (baseline)}\label{alg:1}
+\Fn{\F{$R$}\tcp*[f]{unconditional clock}}{
+  \lFor{$i\in T$}{CNOT$(R[i]\to R[L-1])$\tcp*[f]{top qubit becomes feedback}}
+  \lFor{$i=L-1$ \KwTo $1$}{SWAP$(R[i],R[i-1])$\tcp*[f]{rotate by one}}
+}
+\Fn{\CF{$R,\mathit{ctl}$}\tcp*[f]{clock only if $\mathit{ctl}=1$}}{
+  \lFor{$i\in T$}{Toffoli$(R[i],\mathit{ctl}\to R[L-1])$}
+  \lFor{$i=L-1$ \KwTo $1$}{Fredkin$(\mathit{ctl};R[i],R[i-1])$}
+}
+\Fn{\CC{}\tcp*[f]{clock control}}{
+  Toffoli$(s_{15},s_6\to\mathit{mj})$; Toffoli$(s_{15},s_1\to\mathit{mj})$;
+  Toffoli$(s_6,s_1\to\mathit{mj})$\tcp*[f]{$\mathit{mj}=m$}\;
+  \For{$j=1,2,3$}{NOT$(\mathit{ck}_j)$; CNOT$(s_{P_j}\to\mathit{ck}_j)$;
+  CNOT$(\mathit{mj}\to\mathit{ck}_j)$\tcp*[f]{$\mathit{ck}_j=1\xor s_{P_j}\xor m$}}
+}
+\Fn{\UNC{}}{the gates of \CC{} in reverse order}
+\Fn{\Y{$y_t$}\tcp*[f]{one keystream bit}}{
+  \For{$j=1,2,3$}{3 Toffolis: $\mathit{me}_j\leftarrow\MAJ(R_j[M_j])$;
+    CNOT$(R_j[X_j]\to\mathit{me}_j)$}
+  CNOT$(\mathit{me}_1,\mathit{me}_2,\mathit{me}_3\to\mathit{ot})$;
+  CNOT$(\mathit{ot}\to y_t)$\tcp*[f]{copy}\;
+  undo the previous gates except the copy, in reverse order\tcp*[f]{uncompute}
+}
+\end{algorithm}
+
+\begin{algorithm}[tbp]
+\caption{Initialisation and keystream (baseline assembly)}\label{alg:2}
+\KwIn{key qubits $k_0..k_{63}$ holding $K$; frame number $\mathit{fn}$ (classical)}
+\KwOut{$y_0..y_{73}$ hold the keystream}
+\lForEach{frame-bit position $p$ set by $\mathit{fn}$}{NOT$(k_{\kq(p)})$}
+\For(\tcp*[f]{key loading}){$i=0$ \KwTo $63$}{
+  \F{R1}; \F{R2}; \F{R3}; \F{R4}\;
+  \lFor{$j=1..4$}{CNOT$(k_{\kq(i)}\to R_j[0])$}
+}
+\For(\tcp*[f]{forced bits}){$j=1..4$}{CNOT$(R_j[0]\to\mathit{hs}_j)$;
+  CNOT$(\mathit{hs}_j\to R_j[0])$; NOT$(R_j[0])$}
+\For(\tcp*[f]{mixing}){$t=1$ \KwTo $250$}{
+  \CC{}; \CF{R1,$\mathit{ck}_1$}; \CF{R2,$\mathit{ck}_2$}; \CF{R3,$\mathit{ck}_3$};
+  \UNC{}; \F{R4}
+}
+\For(\tcp*[f]{keystream}){$t=0$ \KwTo $73$}{
+  \CC{}; \CF{R1,$\mathit{ck}_1$}; \CF{R2,$\mathit{ck}_2$}; \CF{R3,$\mathit{ck}_3$};
+  \Y{$y_t$}; \UNC{}; \F{R4}
+}
+\end{algorithm}
+
+\subsection{Assembly (Algorithm~2)}
+
+Algorithm~\ref{alg:2} follows the five stages of Section~\ref{sec:init}. Two
+details are worth noting. First, the byte-pair swap costs no gates at all:
+loading round $i$ simply reads key qubit
+$\kq(i)=8\bigl((i\,\mathrm{div}\,8)\xor1\bigr)+(i\bmod8)$ instead of qubit
+$i$. Second, the frame number is public, so XOR-ing it in is a few NOT gates
+on the key qubits. (For the search, these key qubits are restored by $\ENCd$
+like everything else.)
+
+\subsection{Cost of the baseline}\label{sec:basecost}
+
+\paragraph{Toffoli count.} One mixing round uses $3+3=6$ Toffolis for $c$ and
+$\mathit{unc}$ and $21+24+25=70$ for the three controlled clocks, 76 in total.
+A keystream round adds 18 for the output, 94 in total. Hence
+\[
+250\cdot76+74\cdot94 = 19{,}000+6{,}956 = 25{,}956 \text{ Toffolis.}
+\]
+Table~\ref{tab:breakdown} splits this up. The Fredkins of the controlled
+shifts account for \textbf{76\%} of all Toffolis. They are the main target of
+the optimisations that follow.
+
+\begin{table}[t]
+\centering
+\caption{Where the baseline's 25{,}956 Toffolis go ($324=250+74$ rounds).}
+\label{tab:breakdown}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Component & per round & rounds & Toffolis (share)\\
+\midrule
+Fredkins of controlled shifts ($18+21+22$) & 61 & 324 & 19{,}764 \;(76\%)\\
+Feedback taps of controlled clocks ($3\times3$) & 9 & 324 & 2{,}916 \;(11\%)\\
+Clock-control majority (compute + uncompute) & 6 & 324 & 1{,}944 \;(7\%)\\
+Output majorities (compute + uncompute) & 18 & 74 & 1{,}332 \;(5\%)\\
+\midrule
+Total & & & 25{,}956\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Raw gate counts.} The circuit contains 6{,}192 Toffoli,
+19{,}764 Fredkin, 10{,}112 SWAP, 6{,}854 CNOT and 1{,}983 NOT gates. The SWAPs
+come from the unconditional clocks: $64\times(18+21+22+16)=4{,}928$ in key
+loading and $324\times16=5{,}184$ for R4. After expansion into the gate set of
+Section~\ref{sec:cost} the circuit has 25{,}956 Toffolis, 76{,}718 CNOTs and
+1{,}983 NOTs.
+
+\paragraph{Clifford+T cost.} 181{,}692 T gates, 286{,}349 Clifford gates,
+T-depth 40{,}176, full depth 111{,}306, and 231 qubits. If all Toffolis ran
+one after another, the T-depth would be $4\times25{,}956=103{,}824$. It is
+2.6 times smaller because R1, R2 and R3 are clocked on disjoint qubits with
+different control qubits, so their controlled clocks run side by side.
