@@ -13,8 +13,10 @@ Two changes on top of Algorithm 3, both leaving the keystream identical.
     Each reversal is a set of *disjoint* transpositions, so it is one layer.
     The two reversals use floor(L/2) + floor((L-1)/2) = L-1 Fredkins, i.e.
     EXACTLY the same count as the cascade -- the T-count is unchanged, only
-    the shape.  ctl is fanned out over a CNOT tree into floor(L/2) copies so
-    the shared-control serialisation goes too.  Depth per shift: L-1 -> 2.
+    the shape.  A reversal layer has floor(L/2) Fredkins, so floor(L/2)
+    qubits must hold the control value: ctl itself plus floor(L/2) - 1 copies
+    made by a CNOT tree.  The shared-control serialisation goes too.  Depth
+    per shift: L-1 -> 2.
 
 (b) MAJ(a,b,c) = a XOR ((a XOR b) AND (a XOR c)) needs one Toffoli, not three.
     Applied to the clock-control majority and to the three output majorities.
@@ -34,7 +36,9 @@ P = [15, 6, 1]
 M = [(1, 6, 15), (3, 8, 14), (4, 15, 19)]
 X = [11, 1, 0]
 
-FAN = [L[k] // 2 for k in range(3)]    # control copies each register's reversals use
+# A reversal layer of register k has L[k] // 2 Fredkins, each needing its own
+# qubit holding the control. ctl is one of them, so L[k] // 2 - 1 copies suffice.
+FAN = [L[k] // 2 - 1 for k in range(3)]
 FOFF = [sum(FAN[:k]) for k in range(3)]
 fo = QuantumRegister(sum(FAN), name='fo')
 allregs = (r1, r2, r3, r4, key, mj, ck, me, ot, hs, y, fo)
@@ -128,13 +132,15 @@ def cf(qc, k, ctl, cps):
         qc.ccx(q(k, i), ctl, q(k, L[k] - 1))
 
     n = L[k]
+    cps = cps[: n // 2 - 1]
     fanout(qc, ctl, cps)
+    hold = [ctl] + cps                 # n // 2 qubits, all holding ctl
     # layer 1: reverse the whole register
     for i in range(n // 2):
-        qc.cswap(cps[i], R[k][i], R[k][n - 1 - i])
+        qc.cswap(hold[i], R[k][i], R[k][n - 1 - i])
     # layer 2: reverse everything but position 0
     for i in range((n - 1) // 2):
-        qc.cswap(cps[i], R[k][1 + i], R[k][n - 1 - i])
+        qc.cswap(hold[i], R[k][1 + i], R[k][n - 1 - i])
     unfanout(qc, ctl, cps)
 
 

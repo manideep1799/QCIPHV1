@@ -227,31 +227,36 @@ def table3(rows):
               f"{m2(it * o['t_depth']):>16}{m2(it * o['full_depth']):>16}")
 
 
-def table4(o):
+def table4(rows):
+    """Cost of Grover search under MAXDEPTH, one row per circuit (Anand et al.,
+    INDOCRYPT 2021, Table 4)."""
     print()
     print("Table 4. Cost of Grover search under MAXDEPTH   "
           "G_MD = (pi/4)^2 * 2^k * Og*Od / MAXDEPTH")
     print()
-    og = o["clifford"] + o["t"]
-    od = o["full_depth"]
-    const = (math.pi / 4) ** 2 * 2 ** K * og * od
-
-    h = f"  {'k':>4}  {'':<22}{'2^40':>18}{'2^64':>18}{'2^96':>18}{'G_MD x MAXDEPTH':>20}"
+    h = f"  {'Cipher':<24}{'2^40':>18}{'2^64':>18}{'2^96':>18}{'G_MD x MAXDEPTH':>20}"
     print(h)
     print("  " + "-" * (len(h) - 2))
-    print(f"  {128:>4}  {'NIST [25]':<22}{'2^130':>18}{'2^106':>18}{'2^74':>18}{'2^170':>20}")
-    row = f"  {K:>4}  {'A5-GMR-1':<22}"
-    for md_exp in (40, 64, 96):
-        g = const / 2 ** md_exp
-        # below the unparallelised cost the attack needs no parallelisation
-        floor = (math.pi / 4) * 2 ** (K / 2) * og
-        row += f"{m2(max(g, floor)):>18}"
-    row += f"{m2(const):>20}"
-    print(row)
+    print(f"  {'AES-128 (NIST, k = 128)':<24}{'2^130':>18}{'2^106':>18}{'2^74':>18}"
+          f"{'2^170':>20}")
+    print("  " + "-" * (len(h) - 2))
+    for o in rows:
+        og = o["clifford"] + o["t"]
+        od = o["full_depth"]
+        const = (math.pi / 4) ** 2 * 2 ** K * og * od
+        # The unsplit search has depth pi/4 * 2^(k/2) * Od. When that already
+        # fits under MAXDEPTH no parallelisation is needed and the cost is the
+        # single-machine gate count pi/4 * 2^(k/2) * Og (marked *).
+        single = (math.pi / 4) * 2 ** (K / 2) * og
+        row = f"  {o['name']:<24}"
+        for md_exp in (40, 64, 96):
+            g = const / 2 ** md_exp
+            row += f"{m2(g):>18}" if g >= single else f"{m2(single) + ' *':>18}"
+        row += f"{m2(const):>20}"
+        print(row)
     print()
-    print("  Entries clamped at the single-machine cost pi/4 * 2^(k/2) * Og;")
-    print("  at those MAXDEPTH values the attack needs no parallelisation")
-    print("  (the * cases in the paper's Table 4).")
+    print(f"  k = {K}.  * : the unsplit search is already shallower than MAXDEPTH, so")
+    print("  no parallelisation is needed and the cost is pi/4 * 2^(k/2) * Og.")
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +416,7 @@ if __name__ == "__main__":
     orc = [oracle(p) for p in rows]
     table2(orc)
     table3(orc)
-    table4(orc[2])
+    table4(orc)
 
     print()
     print("  T-depth convention: computed under the full-parallelism assumption,")

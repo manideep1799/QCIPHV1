@@ -169,7 +169,7 @@ def t5_controlled_powers():
             A5.off = [0, 0, 0, 0]
             A5.off[k] = off
             ctl = QuantumRegister(8, "c")
-            cps = QuantumRegister(n // 2, "p")
+            cps = QuantumRegister(n // 2 - 1, "p")
             qc = QuantumCircuit(A5.R[k], ctl, cps)
             saved = A5.cps_for
             A5.cps_for = lambda kk, cps=cps: list(cps)
@@ -186,7 +186,7 @@ def t5_controlled_powers():
             for cnt in range(256):
                 x = [random.randint(0, 1) for _ in range(n)]
                 cbits = [(cnt >> w) & 1 for w in range(8)]
-                got = sim(gates, x + cbits + [0] * (n // 2))
+                got = sim(gates, x + cbits + [0] * (n // 2 - 1))
                 want = list(x)
                 for _ in range(cnt):
                     want = A7.step_phys(want, k, off)

@@ -224,13 +224,14 @@ def cf_fold(qc, k, ctl, cps):
     qc.ccx(ctl, a, top)                         # top ^= ctl * (x_a ^ x_b ^ x_c)
     qc.cx(c, a)
     qc.cx(b, a)
-    use = cps[: n // 2]
-    A5.fanout(qc, ctl, use)
+    cps = cps[: n // 2 - 1]
+    A5.fanout(qc, ctl, cps)
+    hold = [ctl] + cps                          # n // 2 holders of the control
     for i in range(n // 2):
-        qc.cswap(use[i], A5.R[k][i], A5.R[k][n - 1 - i])
+        qc.cswap(hold[i], A5.R[k][i], A5.R[k][n - 1 - i])
     for i in range((n - 1) // 2):
-        qc.cswap(use[i], A5.R[k][1 + i], A5.R[k][n - 1 - i])
-    A5.unfanout(qc, ctl, use)
+        qc.cswap(hold[i], A5.R[k][1 + i], A5.R[k][n - 1 - i])
+    A5.unfanout(qc, ctl, cps)
     return n
 
 
